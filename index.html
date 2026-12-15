@@ -865,19 +865,33 @@ function showChoose(on){if(!on)setTimeout(drvNote,0);$('choose').classList.toggl
 /* 「お世話会」が名前に入ったフォルダを、紹介動画フォルダの中から探す（3階層まで） */
 async function findOsewa(id,t,depth){const ds=await gapiList(`'${id}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,t);const out=[];
  for(const d of ds){if(/お世話会/.test(d.name))out.push(d);else if(depth<2)out.push(...await findOsewa(d.id,t,depth+1))}return out}
+/* ログインしたら、全部のお世話会の写真・動画をまとめてこの端末に読み込んでおく（1時間の期限を気にしなくてよいように） */
+let prefetching=false;
+async function prefetchAll(folders,t){if(prefetching)return;prefetching=true;
+ try{const have=new Set(await IDB.keys().catch(()=>[]));const files=[];
+  for(const o of folders){const kids=await gapiList(`'${o.id}' in parents and trashed=false`,t);files.push(...kids.filter(kindOf));
+   for(const d of kids.filter(f=>f.mimeType==='application/vnd.google-apps.folder'))files.push(...(await gapiList(`'${d.id}' in parents and trashed=false`,t)).filter(kindOf))}
+  const todo=files.filter(f=>!have.has('gd-'+f.id));let done=0;
+  const note=()=>$('chNote').textContent=todo.length?`ドライブの素材をこの端末に読み込み中…（${done}/${todo.length}件）。終わるまでこの画面を開いたままにしてください`:'ドライブの素材はすべてこの端末に読み込み済みです。編集するお世話会を選んでください。';
+  note();
+  for(const f of todo){if(!tokenOK())break;try{const r=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(f.id)+'?alt=media&supportsAllDrives=true',{headers:{Authorization:'Bearer '+CL.tokenTok}});
+    if(r.ok){let b=await r.blob();if(kindOf(f)==='image')b=await toViewable(b,f.name);await IDB.put('gd-'+f.id,b)}}catch(e){}done++;note()}
+  if(done<todo.length)$('chNote').textContent=`読み込みの途中でログインの期限が切れました（${done}/${todo.length}件）。「ドライブから一覧を更新」で続きを読み込みます`;
+  else{$('chNote').textContent='ドライブの素材をすべてこの端末に読み込みました。編集するお世話会を選んでください。';retryDrive()}}
+ catch(e){$('chNote').textContent='素材の先読みに失敗しました（'+(e.message||e)+'）'}finally{prefetching=false}}
 async function listOsewa(useDrive){
  if(useDrive&&!tokenOK()){try{await CL.token()}catch(e){msg(e.message);useDrive=false}}
  const box=$('olist');box.innerHTML='<p class="note">読み込み中…</p>';
  const items=new Map();
  try{const ds=await CL.F.getDocs(CL.F.collection(CL.fs,COL));ds.forEach(d=>{const x=d.data();if(x&&x.name)items.set(d.id,{id:d.id,name:x.name,saved:true,members:(x.members||[]).map(m=>m.name).filter(Boolean),at:x.at||0})})}
  catch(e){$('chNote').textContent=/permission/i.test(e.message)?'共有の権限がありません。FirebaseのFirestoreのルールに shorts26 を追加してください':'共有データを読めませんでした'}
- if(useDrive){try{const t=await CL.token();osewaDrive=await findOsewa(ROOT_ID,t,0);if(!osewaDrive.length)throw new Error('「お世話会」という名前のフォルダが見つかりませんでした')}
+ if(useDrive){try{const t=await CL.token();osewaDrive=await findOsewa(ROOT_ID,t,0);if(!osewaDrive.length)throw new Error('「お世話会」という名前のフォルダが見つかりませんでした');prefetchAll(osewaDrive,t)}
   catch(e){msg(e.message)}}
  if(osewaDrive)for(const f of osewaDrive){const it=items.get(f.id);if(it)it.name=f.name;else items.set(f.id,{id:f.id,name:f.name,saved:false,members:[]})}
  const arr=[...items.values()].sort((a,b)=>a.name.localeCompare(b.name,'ja'));
  box.innerHTML=arr.length?arr.map(it=>`<button class="oitem" data-osewa="${esc(it.id)}" data-name="${esc(it.name)}" data-saved="${it.saved?1:''}"><b>${esc(it.name)}</b><small>${it.members.length?esc(it.members.join('・')):'まだ作っていません（選ぶとドライブから読み込みます）'}</small><span>${it.saved?'作成済み':'新規'}</span></button>${it.saved?`<button class="odel" data-del-osewa="${esc(it.id)}">${esc(it.name)} の保存データを消す</button>`:''}`).join('')
   :'<p class="note">まだ一覧がありません。「ドライブから一覧を更新」を押してください。</p>';
- if(!useDrive&&!osewaDrive)$('chNote').textContent='編集するお世話会を選んでください。ドライブに新しいお世話会のフォルダを作ったときは「ドライブから一覧を更新」を押してください。'}
+ if(!useDrive&&!osewaDrive&&!prefetching)$('chNote').textContent='編集するお世話会を選んでください。ドライブに新しいお世話会のフォルダを作ったときは「ドライブから一覧を更新」を押してください。'}
 $('chRefresh').onclick=()=>listOsewa(true);
 $('olist').addEventListener('click',async e=>{const dl=e.target.closest('[data-del-osewa]');
  if(dl){if(!dl.classList.contains('armed')){dl.classList.add('armed');dl.dataset.t=dl.textContent;dl.textContent='もう一度押すと消します（ドライブのファイルは消えません）';setTimeout(()=>{dl.classList.remove('armed');dl.textContent=dl.dataset.t},3000);return}
