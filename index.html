@@ -74,6 +74,7 @@ header .login{min-height:36px;padding:0 12px;background:#fff;color:#26232d;font-
 .oitem{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-height:64px;font-weight:400}
 .oitem b{font-size:18px}.oitem small{color:var(--mute);font-size:13px;grid-column:1}.oitem span{grid-row:1/3;grid-column:2;font-size:13px;color:var(--mute)}
 .oitem:hover{border-color:var(--red)}
+.odel{justify-self:end;min-height:32px;margin-top:-6px;font-size:12px;font-weight:400;background:none;color:var(--mute);padding:0 8px}.odel.armed{color:#fff;background:var(--red)}
 .cur{display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:1400px;margin:12px auto 0;padding:0 20px}
 .cur b{font-size:18px}
 </style>
@@ -824,20 +825,26 @@ const ROOT_ID='1N077TAUVI_9O0uxM06097_p5FNm_VQr6';/* ドライブの「紹介動
 let osewaDrive=null;
 const tokenOK=()=>CL.tokenTok&&Date.now()<CL.tokenExp-60000;
 function showChoose(on){$('choose').classList.toggle('on',on);document.querySelector('.wrap').style.display=on?'none':'';$('curBar').hidden=on||!CL.cur;if(CL.cur)$('curName').textContent=CL.cur.name}
+/* 「お世話会」が名前に入ったフォルダを、紹介動画フォルダの中から探す（3階層まで） */
+async function findOsewa(id,t,depth){const ds=await gapiList(`'${id}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,t);const out=[];
+ for(const d of ds){if(/お世話会/.test(d.name))out.push(d);else if(depth<2)out.push(...await findOsewa(d.id,t,depth+1))}return out}
 async function listOsewa(useDrive){
  const box=$('olist');box.innerHTML='<p class="note">読み込み中…</p>';
  const items=new Map();
  try{const ds=await CL.F.getDocs(CL.F.collection(CL.fs,COL));ds.forEach(d=>{const x=d.data();if(x&&x.name)items.set(d.id,{id:d.id,name:x.name,saved:true,members:(x.members||[]).map(m=>m.name).filter(Boolean),at:x.at||0})})}
  catch(e){$('chNote').textContent=/permission/i.test(e.message)?'共有の権限がありません。FirebaseのFirestoreのルールに shorts26 を追加してください':'共有データを読めませんでした'}
- if(useDrive){try{const t=await CL.token();osewaDrive=await gapiList(`'${ROOT_ID}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,t)}
+ if(useDrive){try{const t=await CL.token();osewaDrive=await findOsewa(ROOT_ID,t,0);if(!osewaDrive.length)throw new Error('「お世話会」という名前のフォルダが見つかりませんでした')}
   catch(e){msg(e.message)}}
  if(osewaDrive)for(const f of osewaDrive){const it=items.get(f.id);if(it)it.name=f.name;else items.set(f.id,{id:f.id,name:f.name,saved:false,members:[]})}
  const arr=[...items.values()].sort((a,b)=>a.name.localeCompare(b.name,'ja'));
- box.innerHTML=arr.length?arr.map(it=>`<button class="oitem" data-osewa="${esc(it.id)}" data-name="${esc(it.name)}" data-saved="${it.saved?1:''}"><b>${esc(it.name)}</b><small>${it.members.length?esc(it.members.join('・')):'まだ作っていません（選ぶとドライブから読み込みます）'}</small><span>${it.saved?'作成済み':'新規'}</span></button>`).join('')
+ box.innerHTML=arr.length?arr.map(it=>`<button class="oitem" data-osewa="${esc(it.id)}" data-name="${esc(it.name)}" data-saved="${it.saved?1:''}"><b>${esc(it.name)}</b><small>${it.members.length?esc(it.members.join('・')):'まだ作っていません（選ぶとドライブから読み込みます）'}</small><span>${it.saved?'作成済み':'新規'}</span></button>${it.saved?`<button class="odel" data-del-osewa="${esc(it.id)}">${esc(it.name)} の保存データを消す</button>`:''}`).join('')
   :'<p class="note">まだ一覧がありません。「ドライブから一覧を更新」を押してください。</p>';
  if(!useDrive&&!osewaDrive)$('chNote').textContent='編集するお世話会を選んでください。ドライブに新しいお世話会のフォルダを作ったときは「ドライブから一覧を更新」を押してください。'}
 $('chRefresh').onclick=()=>listOsewa(true);
-$('olist').addEventListener('click',async e=>{const b=e.target.closest('[data-osewa]');if(!b)return;const id=b.dataset.osewa,name=b.dataset.name,saved=!!b.dataset.saved;
+$('olist').addEventListener('click',async e=>{const dl=e.target.closest('[data-del-osewa]');
+ if(dl){if(!dl.classList.contains('armed')){dl.classList.add('armed');dl.dataset.t=dl.textContent;dl.textContent='もう一度押すと消します（ドライブのファイルは消えません）';setTimeout(()=>{dl.classList.remove('armed');dl.textContent=dl.dataset.t},3000);return}
+  try{await CL.F.deleteDoc(CL.F.doc(CL.fs,COL,dl.dataset.delOsewa));msg('保存データを消しました');listOsewa(!!osewaDrive)}catch(err){msg('消せませんでした')}return}
+ const b=e.target.closest('[data-osewa]');if(!b)return;const id=b.dataset.osewa,name=b.dataset.name,saved=!!b.dataset.saved;
  try{if(!saved&&!tokenOK())await CL.token();/* ログインの窓は押した直後に開く */
   msg('');const d=await CL.F.getDoc(CL.F.doc(CL.fs,COL,id));CL.cur={id,name};
   if(d.exists()){const x=d.data();S.cfg=Object.assign(JSON.parse(JSON.stringify(DEF)),x.cfg||{},{colors:Object.assign({},DEF.colors,x.cfg&&x.cfg.colors)});S.members=(x.members||[]).map(normMember)}
