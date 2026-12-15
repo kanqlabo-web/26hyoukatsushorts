@@ -75,7 +75,7 @@ header .login{min-height:36px;padding:0 12px;background:#fff;color:#26232d;font-
 .oitem b{font-size:18px}.oitem small{color:var(--mute);font-size:13px;grid-column:1}.oitem span{grid-row:1/3;grid-column:2;font-size:13px;color:var(--mute)}
 .oitem:hover{border-color:var(--red)}
 .chip{font-style:normal;font-size:12px;font-weight:700;color:#fff;background:var(--c);border-radius:999px;padding:2px 8px;vertical-align:middle;margin-left:6px}
-.oitem small em{font-style:normal;display:inline-block;margin:2px 6px 0 0;padding:1px 6px;border-radius:6px;border:1.5px solid var(--c);color:var(--ink)}
+.oitem small em{font-style:normal;display:inline-block;margin:3px 6px 0 0;padding:2px 8px;border-radius:6px;background:var(--c);color:#fff;font-weight:700}
 .osum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
 .osum div{background:var(--card);border-radius:12px;padding:10px;text-align:center}.osum b{display:block;font-size:20px}.osum span{font-size:12px;color:var(--mute)}
 .mst{font-style:normal;font-size:12px;font-weight:700;color:#fff;background:var(--c,#8e8a93);border-radius:999px;padding:2px 8px;margin-left:auto}
@@ -801,7 +801,7 @@ async function finalToDrive(auto){if(!(CL.on&&CL.cur&&lastBlob))return;$('bFinal
  try{const t=await CL.token();const f=new File([lastBlob],'完成_'+CL.cur.name+'.'+lastExt,{type:lastBlob.type||'video/mp4'});const up=await uploadTo(CL.cur.id,f.name,f,t);
   S.cfg.final={id:up.id,at:Date.now()};saveCfg();showFinal();msg('完成動画をドライブに保存しました')}
  catch(e){$('bFinal').hidden=false;msg('完成動画をドライブに保存できませんでした（'+(e.message||e)+'）')}}
-function showFinal(){const f=S.cfg.final;$('aFinal').hidden=!f;if(f)$('aFinal').href='https://drive.google.com/file/d/'+encodeURIComponent(f.id)+'/view';$('bReview').hidden=!(CL.on&&f&&!['確認待ち','公開済'].includes(S.cfg.status||'未着手'))}
+function showFinal(){const f=S.cfg.final;$('aFinal').hidden=!f;if(f)$('aFinal').href='https://drive.google.com/file/d/'+encodeURIComponent(f.id)+'/view';$('bReview').hidden=!(CL.on&&f&&stNorm(S.cfg.status)==='編集中')}
 $('bFinal').onclick=()=>finalToDrive(false);
 $('bReview').onclick=()=>{S.cfg.status='確認待ち';$('pSt').value='確認待ち';saveCfg();showFinal();msg('ステータスを「確認待ち」にしました')};
 $('bExport').onclick=exportMP4;
@@ -901,7 +901,7 @@ const kindOf=f=>/^video\//.test(f.mimeType)?'video':/^image\//.test(f.mimeType)?
 const ROOT_ID='1N077TAUVI_9O0uxM06097_p5FNm_VQr6';/* ドライブの「紹介動画」フォルダ */
 let osewaDrive=null;
 const tokenOK=()=>CL.tokenTok&&Date.now()<CL.tokenExp-60000;
-function showChoose(on){if(!on)setTimeout(drvNote,0);$('progCard').hidden=on||!CL.cur;if(!on&&CL.cur){$('pSt').value=S.cfg.status||'未着手';$('pMemo').value=S.cfg.memo||''}$('choose').classList.toggle('on',on);document.querySelector('.wrap').style.display=on?'none':'';$('curBar').hidden=on||!CL.cur;if(CL.cur)$('curName').textContent=CL.cur.name}
+function showChoose(on){if(!on)setTimeout(drvNote,0);$('progCard').hidden=on||!CL.cur;if(!on&&CL.cur){$('pSt').value=stNorm(S.cfg.status);$('pMemo').value=S.cfg.memo||''}$('choose').classList.toggle('on',on);document.querySelector('.wrap').style.display=on?'none':'';$('curBar').hidden=on||!CL.cur;if(CL.cur)$('curName').textContent=CL.cur.name}
 /* 「お世話会」が名前に入ったフォルダを、紹介動画フォルダの中から探す（3階層まで） */
 async function findOsewa(id,t,depth){const ds=await gapiList(`'${id}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,t);const out=[];
  for(const d of ds){if(/お世話会/.test(d.name))out.push(d);else if(depth<2)out.push(...await findOsewa(d.id,t,depth+1))}return out}
@@ -937,8 +937,9 @@ async function listOsewa(useDrive){
 
 
 /* ---------- 進捗（素材の揃い具合・編集ステータス） ---------- */
-const STATUSES=['未着手','素材確認中','編集中','確認待ち','修正中','公開済'];
-const ST_COL={'未着手':'#8e8a93','素材確認中':'#d98a00','編集中':'#2e6bff','確認待ち':'#a64dff','修正中':'#e8202a','公開済':'#17a35f'};
+const STATUSES=['編集中','確認待ち','公開済'];
+const stNorm=x=>STATUSES.includes(x)?x:'編集中';
+const ST_COL={'編集中':'#2e6bff','確認待ち':'#a64dff','公開済':'#17a35f'};
 let DRV={},LIST=[];try{DRV=JSON.parse(localStorage.getItem('kgenDRV')||'{}')}catch(e){}
 function saveDRV(){try{localStorage.setItem('kgenDRV',JSON.stringify(DRV))}catch(e){}}
 /* メンバー1人の素材：ドライブのあだ名フォルダの中身と、アプリの枠のうち多いほう */
@@ -946,16 +947,16 @@ function matOf(oid,m){const dm=DRV[oid]&&DRV[oid].members.find(x=>(m.folder&&x.i
  const v=(dm&&dm.v>0)||!!(m.intro&&m.intro.kind==='video');const p=Math.min(3,Math.max(dm?dm.p:0,(m.photos||[]).filter(Boolean).length));
  return{v,p,st:v&&p>=3?'完了':v||p>0?'一部回収':'未回収',miss:[...(v?[]:['動画']),...[1,2,3].filter(k=>k>p).map(k=>'写真'+'①②③'[k-1])]}}
 function membersOf(it){if(it.id===(CL.cur&&CL.cur.id))return S.members.filter(m=>m.name);if(it.doc&&it.doc.members)return it.doc.members.filter(m=>m.name);return (DRV[it.id]?.members||[]).map(x=>({name:x.name,folder:x.id}))}
-function statusOf(it){return it.id===(CL.cur&&CL.cur.id)?(S.cfg.status||'未着手'):(it.doc&&it.doc.cfg&&it.doc.cfg.status)||'未着手'}
+function statusOf(it){return stNorm(it.id===(CL.cur&&CL.cur.id)?S.cfg.status:(it.doc&&it.doc.cfg&&it.doc.cfg.status))}
 const chip=(t,c)=>`<i class="chip" style="--c:${c}">${esc(t)}</i>`;
-const MAT_COL={'完了':'#17a35f','一部回収':'#d98a00','未回収':'#8e8a93'};
+const MAT_COL={'完了':'#17a35f','一部回収':'#d98a00','未回収':'#8e8a93'},MAT_LBL={'完了':'回収完了','一部回収':'一部回収','未回収':'未回収'};
 function renderList(){const box=$('olist');if(!box)return;
  let all=0,done=0,busy=0,pub=0;
  const html=LIST.map(it=>{const ms=membersOf(it),mats=ms.map(m=>({m,x:matOf(it.id,m)})),ok=mats.filter(a=>a.x.st==='完了').length,st=statusOf(it);
-  all+=ms.length;done+=ok;if(['素材確認中','編集中','確認待ち','修正中'].includes(st))busy++;if(st==='公開済')pub++;
+  all+=ms.length;done+=ok;if(st==='編集中'||st==='確認待ち')busy++;if(st==='公開済')pub++;
   return `<button class="oitem" data-osewa="${esc(it.id)}" data-name="${esc(it.name)}" data-saved="${it.saved?1:''}"><b>${esc(it.name)} ${chip(st,ST_COL[st])}</b>
-   <small>${ms.length?mats.map(a=>`<em style="--c:${MAT_COL[a.x.st]}">${esc(a.m.name)}</em>`).join(''):'まだ作っていません（選ぶとドライブから読み込みます）'}</small><span>素材 ${ok}/${ms.length}人</span></button>${it.saved?`<button class="odel" data-del-osewa="${esc(it.id)}">${esc(it.name)} の保存データを消す</button>`:''}`}).join('');
- $('osum').innerHTML=LIST.length?[['素材完了',`${done}/${all}人`],['編集中・確認中',`${busy}本`],['公開済',`${pub}/${LIST.length}本`],['公開進捗',`${Math.round(pub/LIST.length*100)}%`]].map(([a,b])=>`<div><b>${b}</b><span>${a}</span></div>`).join(''):'';
+   <small>${ms.length?mats.map(a=>`<em style="--c:${MAT_COL[a.x.st]}">${esc(a.m.name)}：${MAT_LBL[a.x.st]}</em>`).join(''):'まだ作っていません（選ぶとドライブから読み込みます）'}</small><span>素材 ${ok}/${ms.length}人</span></button>${it.saved?`<button class="odel" data-del-osewa="${esc(it.id)}">${esc(it.name)} の保存データを消す</button>`:''}`}).join('');
+ $('osum').innerHTML=LIST.length?[['素材完了',`${done}/${all}人`],['編集中・確認待ち',`${busy}本`],['公開済',`${pub}/${LIST.length}本`],['公開進捗',`${Math.round(pub/LIST.length*100)}%`]].map(([a,b])=>`<div><b>${b}</b><span>${a}</span></div>`).join(''):'';
  box.innerHTML=html||'<p class="note">まだ一覧がありません。「ドライブから一覧を更新」を押してください。</p>'}
 /* 未回収の人をLINEに貼れる文章にする */
 function missingText(items){const out=[];for(const it of items){const rows=membersOf(it).map(m=>({m,x:matOf(it.id,m)})).filter(a=>a.x.st!=='完了');if(!rows.length)continue;
@@ -964,11 +965,11 @@ function missingText(items){const out=[];for(const it of items){const rows=membe
 async function copyText(t,okMsg){if(!t){msg('未回収の人はいません');return}try{await navigator.clipboard.writeText(t);msg(okMsg)}catch(e){msg('コピーできませんでした');}}
 /* 編集画面：各メンバーの印と注意 */
 function updateBadges(){const oid=CL.cur&&CL.cur.id;for(const el of document.querySelectorAll('#mem .m')){const m=S.members.find(x=>x.id===el.dataset.id);if(!m)continue;
-  const x=matOf(oid,m),b=el.querySelector('.mst');if(b){b.textContent=x.st;b.style.setProperty('--c',MAT_COL[x.st])}
+  const x=matOf(oid,m),b=el.querySelector('.mst');if(b){b.textContent=MAT_LBL[x.st];b.style.setProperty('--c',MAT_COL[x.st])}
   const w=[];const iv=m.intro&&MEDIA[m.intro.id];if(m.intro&&m.intro.kind==='video'&&iv&&iv.el){const v=iv.el;if(v.videoWidth&&v.videoWidth>v.videoHeight)w.push('紹介動画が横向きです');if(iv.dur&&iv.dur<PH[2])w.push('紹介動画が短すぎます（'+PH[2].toFixed(1)+'秒未満）')}
   if(!m.intro)w.push('紹介動画がありません');else if(m.intro.kind!=='video')w.push('紹介動画の枠が写真です');const np=m.photos.filter(Boolean).length;if(np<3)w.push('写真が'+(3-np)+'枚足りません');
   const we=el.querySelector('.warn');if(we)we.textContent=w.length?'注意：'+w.join('／'):''}
- const st=$('pSt');if(st&&st.value!==(S.cfg.status||'未着手'))st.value=S.cfg.status||'未着手';
+ const st=$('pSt');if(st&&st.value!==stNorm(S.cfg.status))st.value=stNorm(S.cfg.status);
  const ms=S.members.filter(m=>m.name),ok=ms.filter(m=>matOf(oid,m).st==='完了').length;const ps=$('pMat');if(ps)ps.textContent=`素材が揃った人：${ok}/${ms.length}人`}
 /* 最初の画面：ログインか、この端末だけで作るか */
 let localMode=false;
