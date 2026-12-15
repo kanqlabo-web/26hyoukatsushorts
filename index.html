@@ -368,7 +368,7 @@ document.addEventListener('dragstart',e=>{if(e.target.closest&&e.target.closest(
 
 /* ---------- 焦点の設定 ---------- */
 const fcv=$('fcv'),fx2=fcv.getContext('2d');let FE=null;
-function segLen(key){if(key==='cfg:group')return T(JA1);if(key==='cfg:ending')return 2*BAR;const k=key.split(':')[2];return k==='intro'?2*BAR:2*BAR-PH[+k]}
+function segLen(key){if(key==='cfg:group')return T(JA1);if(key==='cfg:ending')return 2*BAR;const k=key.split(':')[2];return k==='intro'?PH[2]:2*BAR-PH[+k]}/* 紹介動画は、写真3枚で全部隠れるまでが見える長さ */
 function inLabel(){if(!FE)return;$('fInL').textContent=`使う部分：${FE.in.toFixed(1)}秒〜${(FE.in+FE.len).toFixed(1)}秒（${FE.len.toFixed(1)}秒間）`}
 function openFocus(key){
  const sl=slotOf(key),r=sl.get();if(!r)return;const md=MEDIA[r.id];if(!md||!md.el)return;
@@ -462,10 +462,10 @@ function rebuild(){
  add('intro',S0,JA1,{});add('title',JA1,MEM,{});
  S.members.forEach((m,i)=>add('member',MEM+i*2*BAR,MEM+(i+1)*2*BAR,{m}));
  END=ECARD+TM.bars*BAR;add('endcard',ECARD,END,{});
- const use=(r,slot,a,b)=>{if(!r)return null;const u={r,slot,t0:a,t1:b,key:r.id+'#'+slot};const md=MEDIA[r.id];const mx=md&&md.dur?Math.max(0,md.dur-(b-a)):1e9;u.in=clamp(r.in||0,0,mx);if(r.kind==='video')uses.push(u);return u};
+ const use=(r,slot,a,b,vis)=>{if(!r)return null;const u={r,slot,t0:a,t1:b,key:r.id+'#'+slot};const md=MEDIA[r.id];const mx=md&&md.dur?Math.max(0,md.dur-(vis||b-a)):1e9;u.in=clamp(r.in||0,0,mx);if(r.kind==='video')uses.push(u);return u};
  for(const s of segs){
   if(s.type==='intro')s.items=[use(S.cfg.group,'g',s.t0,s.t1)];
-  else if(s.type==='member'){const m=s.data.m;s.items=[use(m.intro,'v',s.t0,s.t1),...[0,1,2].map(k=>use(m.photos[k],k,s.t0+PH[k],s.t1))]}
+  else if(s.type==='member'){const m=s.data.m;s.items=[use(m.intro,'v',s.t0,s.t1,PH[2]),...[0,1,2].map(k=>use(m.photos[k],k,s.t0+PH[k],s.t1))]}
   else s.items=[];
  }
  TL={segs,uses,T:T(END),set:new Set(uses)};
