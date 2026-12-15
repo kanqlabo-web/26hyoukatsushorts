@@ -32,12 +32,15 @@ label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
 header{background:#26232d;color:#fff;padding:12px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 header svg{height:44px;width:auto}
 header .t{font-weight:700;font-size:15px;opacity:.85}
+header .login{min-height:36px;padding:0 12px;background:#fff;color:#26232d;font-size:14px}
+.drv{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+.drv .note{margin:0}
 .save{margin-left:auto;font-size:13px;opacity:.75}
 </style>
 <header>
 <svg viewBox="0 0 400 112" aria-label="KITAKAN ロゴ"><text x="200" y="78" text-anchor="middle" textLength="380" lengthAdjust="spacingAndGlyphs" font-family='Impact,Anton,sans-serif' font-size="96" fill="#e8202a">KITAKAN</text><text x="200" y="104" text-anchor="middle" textLength="380" lengthAdjust="spacing" font-family='"つなぎゴシック","Tsunagi Gothic","Noto Sans JP",sans-serif' font-weight="900" font-size="22" fill="#e8202a">北関東信越支部大学生年代表現活動</text></svg>
 <span class="t">ショート動画メーカー</span>
-<span class="save" id="saveState">読み込み中</span>
+<span class="save" id="saveState">読み込み中</span><button id="bLogin" class="login" hidden>Googleでログイン</button>
 </header>
 
 <style>
@@ -134,6 +137,7 @@ main{max-width:1240px;margin:0 auto;padding:0 16px 40px;display:grid;gap:18px}
 
 <div class="card">
 <h2>メンバー（5人）</h2>
+<div class="drv"><button id="bDrive" class="pri"><svg class="i" viewBox="0 0 24 24"><path d="M8 3h8l6 10-4 7H6l-4-7z"/><path d="M8 3l6 10H2M16 3l-6 10h12"/></svg>Googleドライブから読み込む</button><span class="note" id="drvNote">紹介動画/（お世話会）のフォルダを選ぶと、中の（あだ名）フォルダから自動で入ります</span></div>
 <p class="note">「まとめて選ぶ」で動画1本と写真3枚を一度に入れられます（動画→紹介動画、写真→選んだ順に1〜3）。ドラッグで入れ替え（スマホは長押ししてから）、タップで映す位置や動画の使う部分を調整できます。</p>
 <div class="mem" id="mem"></div>
 </div>
@@ -217,15 +221,16 @@ function fixMembers(){S.members.sort((a,b)=>a.order-b.order);while(S.members.len
 const setSave=t=>$('saveState').textContent=t;
 const timers={};
 function later(k,fn,ms=600){clearTimeout(timers[k]);timers[k]=setTimeout(fn,ms)}
-function saveCfg(){rebuild();later('cfg',async()=>{if(!db){localSave();return}try{setSave('保存中');await db.doc('config/main').set(S.cfg);setSave('保存済み')}catch(e){setSave('保存できませんでした')}})}
-function saveMem(m){rebuild();later('m'+m.id,async()=>{if(!db){localSave();return}try{setSave('保存中');await db.doc('members/'+m.id).set(m);setSave('保存済み')}catch(e){setSave('保存できませんでした')}})}
-function localSave(){try{localStorage.setItem('kgen2',JSON.stringify(S))}catch(e){}setSave('この端末だけに保存')}
+function saveCfg(){rebuild();later('cfg',async()=>{if(CL.on){localSave(true);return CL.save('config',S.cfg)}if(!db){localSave();return}try{setSave('保存中');await db.doc('config/main').set(S.cfg);setSave('保存済み')}catch(e){setSave('保存できませんでした')}})}
+function saveMem(m){rebuild();later('m'+m.id,async()=>{if(CL.on){localSave(true);return CL.save('m-'+m.id,m)}if(!db){localSave();return}try{setSave('保存中');await db.doc('members/'+m.id).set(m);setSave('保存済み')}catch(e){setSave('保存できませんでした')}})}
+function localSave(quiet){try{localStorage.setItem('kgen2',JSON.stringify(S))}catch(e){}if(!quiet)setSave('この端末だけに保存')}
 const isLocal=r=>r&&r.id.startsWith('local-');
-const urlOf=r=>!r?'':isLocal(r)||r.id.startsWith('idb-')?(MEDIA[r.id]?.url||''):'/_blob/'+r.id;
+const urlOf=r=>!r?'':isLocal(r)||r.id.startsWith('idb-')||r.id.startsWith('gd-')?(MEDIA[r.id]?.url||''):'/_blob/'+r.id;
 
 function loadMedia(r){
  if(!r)return Promise.resolve();
  if(MEDIA[r.id]&&MEDIA[r.id].p)return MEDIA[r.id].p;
+ if(r.id.startsWith('gd-')&&!MEDIA[r.id]?.url){if(!MEDIA[r.id]||!MEDIA[r.id].dl)MEDIA[r.id]=Object.assign(MEDIA[r.id]||{},{id:r.id,kind:r.kind,dl:CL.fetchDrive(r).then(ok=>{if(ok){MEDIA[r.id].dl=null;return loadMedia(r).then(()=>render())}})});return MEDIA[r.id].dl}
  const url=urlOf(r);if(!url)return Promise.resolve();
  const o=MEDIA[r.id]=Object.assign(MEDIA[r.id]||{},{id:r.id,kind:r.kind,url});
  if(r.kind==='image'){const im=new Image();o.el=im;o.p=new Promise(res=>{im.onload=()=>{o.ready=true;res()};im.onerror=()=>res()});im.src=url}
@@ -756,6 +761,71 @@ function muxMP4(o){
  return cat([ftyp,mv,new Uint8Array([...u32(mdatLen),...str('mdat')]),...o.vs.map(x=>x.b),...o.as.map(x=>x.b)]);
 }
 
+
+/* ---------- 共有（Firebase：図解メーカーと同じ zukai-8a392）とGoogleドライブ ---------- */
+const FB={apiKey:"AIzaSyDFBoS_DMNN9EB7ohza1ijwHpDzFD93WBA",authDomain:"zukai-8a392.firebaseapp.com",projectId:"zukai-8a392",storageBucket:"zukai-8a392.firebasestorage.app",messagingSenderId:"1037109594548",appId:"1:1037109594548:web:25bbd638884bbe337a4ae1"};
+const COL='shorts26';
+const CL={on:false,user:null,token:null,tokenExp:0,F:null,A:null,fs:null,auth:null,
+ async init(){if(!/github\.io$|localhost$/.test(location.hostname)&&!location.search.includes('cloud'))return;
+  $('bLogin').hidden=false;
+  try{const V='https://www.gstatic.com/firebasejs/12.19.0/';const [ap,au,fs]=await Promise.all([import(V+'firebase-app.js'),import(V+'firebase-auth.js'),import(V+'firebase-firestore.js')]);
+   this.F=fs;this.A=au;const app=ap.initializeApp(FB,'shorts');this.fs=fs.getFirestore(app);this.auth=au.getAuth(app);await au.setPersistence(this.auth,au.browserLocalPersistence).catch(()=>{});
+   au.onAuthStateChanged(this.auth,u=>this.onUser(u))}catch(e){setSave('共有の準備に失敗しました')}},
+ async onUser(u){this.user=u;$('bLogin').textContent=u?(u.email||'ログイン中').replace(/@.*/,'')+'（ログアウト）':'Googleでログイン';
+  if(!u){this.on=false;setSave('この端末に保存');return}
+  setSave('共有データを読み込み中');
+  try{const F=this.F,cs=await F.getDoc(F.doc(this.fs,COL,'config'));
+   if(cs.exists()){const d=cs.data();S.cfg=Object.assign(JSON.parse(JSON.stringify(DEF)),d,{colors:Object.assign({},DEF.colors,d.colors)})}
+   const ms=await Promise.all(S.members.map((m,i)=>F.getDoc(F.doc(this.fs,COL,'m-m'+(i+1)))));
+   if(ms.some(x=>x.exists()))S.members=ms.map((x,i)=>x.exists()?normMember(x.data(),i):newMember(i,...(DEFM[i]||[])));
+   else{/* 最初の1回：この端末の内容を共有に載せる */S.members=S.members.map((m,i)=>Object.assign(m,{id:'m'+(i+1)}));await this.save('config',S.cfg);for(const m of S.members)await this.save('m-'+m.id,m)}
+   this.on=true;fixMembers();localSave(true);fillCfg();render();rebuild();preload();setSave('共有：保存済み')}
+  catch(e){this.on=false;setSave(/permission/i.test(e.message)?'共有の権限がありません（ルール未設定）':'共有データを読めませんでした')}},
+ async save(id,data){if(!this.on)return;try{setSave('保存中');await this.F.setDoc(this.F.doc(this.fs,COL,id),JSON.parse(JSON.stringify(data)));setSave('共有：保存済み')}catch(e){setSave('保存できませんでした')}},
+ /* Googleのログイン窓（図解メーカーと同じFirebaseのログイン）から、ドライブを読む許可つきの鍵をもらう */
+ async token(force){if(!force&&this.tokenTok&&Date.now()<this.tokenExp-60000)return this.tokenTok;
+  const A=this.A,p=new A.GoogleAuthProvider();p.addScope('https://www.googleapis.com/auth/drive.readonly');p.setCustomParameters(this.user&&this.user.email?{login_hint:this.user.email}:{prompt:'select_account'});
+  let res;try{res=await A.signInWithPopup(this.auth,p)}catch(e){throw new Error(/popup-blocked/.test(e.code)?'ログインの窓がブロックされました。もう一度押してください':/cancelled|closed/.test(e.code)?'ログインをやめました':'ログインできませんでした（'+(e.code||e.message)+'）')}
+  const c=A.GoogleAuthProvider.credentialFromResult(res);this.tokenTok=c&&c.accessToken;this.tokenExp=Date.now()+55*60*1000;if(!this.tokenTok)throw new Error('ドライブの許可をもらえませんでした');return this.tokenTok},
+ async login(){return this.token(true)},
+ /* ドライブの素材を取ってくる（一度取ったものはこの端末に控える） */
+ pending:new Set(),
+ async fetchDrive(r){try{const c=await IDB.get(r.id);if(c){MEDIA[r.id].url=URL.createObjectURL(c);return true}}catch(e){}
+  if(!this.tokenTok||Date.now()>this.tokenExp-60000){this.pending.add(r.id);drvNote();return false}
+  try{const fid=r.id.slice(3);msg('ドライブから読み込み中…');const res=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(fid)+'?alt=media&supportsAllDrives=true',{headers:{Authorization:'Bearer '+this.tokenTok}});
+   if(!res.ok)throw new Error(res.status);const b=await res.blob();IDB.put(r.id,b).catch(()=>{});MEDIA[r.id].url=URL.createObjectURL(b);this.pending.delete(r.id);drvNote();msg('');return true}
+  catch(e){this.pending.add(r.id);drvNote();msg('ドライブから読み込めませんでした（'+e.message+'）');return false}}};
+function loadScript(src){return new Promise((ok,ng)=>{if([...document.scripts].some(x=>x.src===src))return ok();const e=document.createElement('script');e.src=src;e.async=true;e.onload=ok;e.onerror=()=>ng(new Error('読み込めませんでした'));document.head.appendChild(e)})}
+function drvNote(){const n=CL.pending.size;$('drvNote').textContent=n?`ドライブの素材が${n}件まだ読み込めていません。ボタンを押すとログインして読み込みます`:'紹介動画/（お世話会）のフォルダを選ぶと、中の（あだ名）フォルダから自動で入ります'}
+$('bLogin').onclick=async()=>{if(!CL.A){msg('準備中です。少し待ってからもう一度押してください');return}if(CL.user&&!CL.pending.size){await CL.A.signOut(CL.auth);CL.tokenTok=null;return}try{await CL.login();retryDrive()}catch(e){msg(e.message)}};
+function retryDrive(){for(const id of [...CL.pending]){const r=allRefs().find(x=>x.id===id);if(r&&MEDIA[id]){MEDIA[id].dl=null;loadMedia(r)}}}
+/* ドライブ：お世話会のフォルダを選んで、あだ名のフォルダから振り分け */
+async function gapiList(q,t){const out=[];let pt='';do{const u='https://www.googleapis.com/drive/v3/files?'+new URLSearchParams({q,fields:'nextPageToken,files(id,name,mimeType)',pageSize:'200',orderBy:'name',supportsAllDrives:'true',includeItemsFromAllDrives:'true',...(pt?{pageToken:pt}:{})});
+ const r=await fetch(u,{headers:{Authorization:'Bearer '+t}});if(!r.ok)throw new Error('ドライブの一覧を読めませんでした（'+r.status+'）');const j=await r.json();out.push(...j.files);pt=j.nextPageToken||''}while(pt);return out}
+async function pickFolder(t){await loadScript('https://apis.google.com/js/api.js');await new Promise((ok,ng)=>gapi.load('picker',{callback:ok,onerror:()=>ng(new Error('フォルダ選択を読み込めませんでした'))}));
+ const G=google.picker;return new Promise((ok,ng)=>{const v=new G.DocsView(G.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder');
+  new G.PickerBuilder().addView(v).setTitle('お世話会のフォルダを選んでください').setOAuthToken(t).setDeveloperKey(FB.apiKey).setAppId(FB.messagingSenderId).setOrigin(location.protocol+'//'+location.host)
+  .setCallback(d=>{if(d.action===G.Action.PICKED)ok(d.docs[0]);else if(d.action===G.Action.CANCEL)ok(null);else if(d.action===G.Action.ERROR)ng(new Error('フォルダ選択でエラーが起きました'))}).build().setVisible(true)})}
+const norm=x=>String(x||'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,'');
+const kindOf=f=>/^video\//.test(f.mimeType)?'video':/^image\//.test(f.mimeType)?'image':null;
+$('bDrive').onclick=async()=>{
+ if(!CL.fs){msg('ドライブからの読み込みは、GitHub Pagesで開いたときに使えます');return}
+ try{const t=await CL.login();retryDrive();const fo=await pickFolder(t);if(!fo)return;msg('フォルダを読み込み中…');
+  const kids=await gapiList(`'${fo.id}' in parents and trashed=false`,t);const dirs=kids.filter(f=>f.mimeType==='application/vnd.google-apps.folder'),loose=kids.filter(kindOf);
+  if(!dirs.length)throw new Error('「'+fo.name+'」の中に、あだ名のフォルダが見つかりませんでした');
+  /* 名前が合うフォルダはその人へ。合わないものは残りの人へ順に入れ、名前もフォルダ名にする */
+  const used=new Set(),plan=new Map();S.members.forEach(m=>{const d=dirs.find(d=>!used.has(d.id)&&norm(d.name)===norm(m.name));if(d){used.add(d.id);plan.set(m,d)}});
+  const rest=dirs.filter(d=>!used.has(d.id));S.members.forEach(m=>{if(!plan.has(m)&&rest.length){const d=rest.shift();plan.set(m,d);m.name=d.name}});
+  for(const [m,d] of plan){const fs=(await gapiList(`'${d.id}' in parents and trashed=false`,t)).filter(kindOf);
+   const vids=fs.filter(f=>kindOf(f)==='video'),imgs=fs.filter(f=>kindOf(f)==='image');const ref=f=>({id:'gd-'+f.id,kind:kindOf(f),name:f.name});
+   const keep=(old,f)=>f?Object.assign({},old&&old.id==='gd-'+f.id?old:{},ref(f)):old;
+   m.intro=keep(m.intro,vids[0]||imgs[3]);m.photos=[0,1,2].map(k=>keep(m.photos[k],imgs[k]||(k===2&&!imgs[2]&&vids[1])||null));saveMem(m)}
+  if(loose.length)S.cfg.group=Object.assign({},S.cfg.group&&S.cfg.group.id==='gd-'+loose[0].id?S.cfg.group:{},{id:'gd-'+loose[0].id,kind:kindOf(loose[0]),name:loose[0].name});
+  S.cfg.eventName=fo.name;fillCfg();saveCfg();render();rebuild();await preload();
+  const miss=dirs.length>S.members.length?`（${dirs.length-S.members.length}人分のフォルダは入りきりませんでした）`:'';
+  msg(`「${fo.name}」から${plan.size}人分を読み込みました${miss}。期と並び順を確認してください`)}
+ catch(e){msg(e.message||String(e))}};
+
 /* ---------- 起動 ---------- */
 async function boot(){
  fixMembers();fillCfg();render();rebuild();loadMusic();
@@ -767,7 +837,7 @@ async function boot(){
   try{const used=new Set(allRefs().map(r=>r.id));const keys=await IDB.keys();
    for(const k of keys){if(!used.has(k)){IDB.del(k);continue}const b=await IDB.get(k);if(b){const r=allRefs().find(x=>x.id===k);MEDIA[k]={id:k,kind:r.kind,url:URL.createObjectURL(b)}}}}catch(e){}
   const drop=r=>r&&r.id.startsWith('idb-')&&!MEDIA[r.id]?null:r;S.cfg.group=drop(S.cfg.group);S.members.forEach(m=>{m.intro=drop(m.intro);m.photos=m.photos.map(drop)});
-  setSave('この端末に保存');fillCfg();render();rebuild();preload();return}
+  setSave('この端末に保存');fillCfg();render();rebuild();preload();CL.init();return}
  [db,assets,downloads]=await Promise.all(['db','assets','downloads'].map(n=>C.use(n).catch(()=>null)));
  if(!db){setSave('保存できない表示です');return}
  const to=setTimeout(()=>setSave('読み込みに時間がかかっています'),10000);
