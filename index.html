@@ -1002,7 +1002,7 @@ $('olist').addEventListener('click',async e=>{const dl=e.target.closest('[data-d
   msg('');const d=await CL.F.getDoc(CL.F.doc(CL.fs,COL,id));CL.cur={id,name};
   if(d.exists()){const x=d.data();S.cfg=Object.assign(JSON.parse(JSON.stringify(DEF)),x.cfg||{},{colors:Object.assign({},DEF.colors,x.cfg&&x.cfg.colors)});S.members=(x.members||[]).map(normMember)}
   else{S.cfg=JSON.parse(JSON.stringify(DEF));S.cfg.eventName=name;S.members=[]}
-  fixMembers();CL.on=true;try{localStorage.setItem('kgenCur',JSON.stringify(CL.cur))}catch(err){}
+  fixMembers();if(!d.exists())S.members.forEach(m=>{m.name='';m.gen=1});/* 新しいお世話会には、ほかのお世話会の名前を入れない */CL.on=true;try{localStorage.setItem('kgenCur',JSON.stringify(CL.cur))}catch(err){}
   showChoose(false);fillCfg();render();rebuild();preload();
   if(!d.exists()){await importFolder(id,name);CL.saveDoc()}else setSave('共有：保存済み')}
  catch(err){msg(err.message||String(err))}});
