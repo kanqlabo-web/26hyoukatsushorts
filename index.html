@@ -159,7 +159,7 @@ main{max-width:1240px;margin:0 auto;padding:0 16px 40px;display:grid;gap:18px}
 
 <div class="card">
 <h2>メンバー（5人）</h2>
-<div class="drv"><button id="bDrive" class="pri"><svg class="i" viewBox="0 0 24 24"><path d="M8 3h8l6 10-4 7H6l-4-7z"/><path d="M8 3l6 10H2M16 3l-6 10h12"/></svg>ドライブから読み込み直す</button><button id="bLoad" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>ドライブと同期</button><span class="note" id="drvNote">ドライブの「紹介動画/（お世話会）/（あだ名）」から素材を入れ直します</span></div>
+<div class="drv"><button id="bLoad" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>ドライブと同期</button><span class="note" id="drvNote">素材はドライブの「紹介動画/（お世話会）/（あだ名）」に保存されます</span></div>
 <p class="note">「まとめて選ぶ」で動画1本と写真3枚を一度に入れられます（動画→紹介動画、写真→選んだ順に1〜3）。ドラッグで入れ替え（スマホは長押ししてから）、タップで映す位置や動画の使う部分を調整できます。</p>
 <div class="mem" id="mem"></div>
 </div>
@@ -844,7 +844,7 @@ async function flushUploads(){for(const q of [...UPQ]){try{const b=await IDB.get
   const f=new File([b],q.name||'file',{type:q.type||b.type});const nid=await upDrive(f,sl);await IDB.put(nid,b).catch(()=>{});MEDIA[nid]=Object.assign({},MEDIA[q.id],{id:nid});
   const r=Object.assign({},sl.get(),{id:nid});for(const k in vpool)if(k.startsWith(q.id))delete vpool[k];sl.set(r);sl.save();UPQ=UPQ.filter(x=>x!==q)}catch(e){msg('ドライブに保存できませんでした（'+e.message+'）');break}}
  saveUPQ();drvNote();render();rebuild()}
-function drvNote(){const n=CL.pending.size,u=UPQ.length;$('bLoad').hidden=!(n||u);$('drvNote').textContent=n||u?`${n?`まだ読み込めていない素材が${n}件`:''}${n&&u?'、':''}${u?`ドライブに保存していない素材が${u}件`:''}あります。「ドライブと同期」を押してください`:'ドライブの「紹介動画/（お世話会）/（あだ名）」から素材を入れ直します'}
+function drvNote(){const n=CL.pending.size,u=UPQ.length;$('bLoad').hidden=!(n||u);$('drvNote').textContent=n||u?`${n?`まだ読み込めていない素材が${n}件`:''}${n&&u?'、':''}${u?`ドライブに保存していない素材が${u}件`:''}あります。「ドライブと同期」を押してください`:'素材はドライブの「紹介動画/（お世話会）/（あだ名）」に保存されます'}
 $('bLoad').onclick=async()=>{try{await CL.token();retryDrive();await flushUploads()}catch(e){msg(e.message)}};
 $('bLogin').onclick=async()=>{if(!CL.A){msg('準備中です。少し待ってからもう一度押してください');return}if(CL.user&&!CL.pending.size){await CL.A.signOut(CL.auth);CL.tokenTok=null;return}try{await CL.login();retryDrive()}catch(e){msg(e.message)}};
 function retryDrive(){for(const id of [...CL.pending]){const r=allRefs().find(x=>x.id===id);if(r&&MEDIA[id]){MEDIA[id].dl=null;loadMedia(r)}}}
@@ -938,7 +938,7 @@ async function importFolder(fid,fname){
  S.cfg.eventName=fname;fillCfg();render();rebuild();await preload();CL.save();
  const miss=dirs.length>S.members.length?`（${dirs.length-S.members.length}人分のフォルダは入りきりませんでした）`:'';
  msg(`「${fname}」から${plan.size}人分を読み込みました${miss}。期と並び順を確認してください`)}
-$('bDrive').onclick=async()=>{
+if($('bDrive'))$('bDrive').onclick=async()=>{
  if(!CL.fs){msg('ドライブからの読み込みは、GitHub Pagesで開いてログインしたときに使えます');return}
  if(!CL.cur){showChoose(true);listOsewa(false);return}
  try{await CL.token();retryDrive();await importFolder(CL.cur.id,CL.cur.name)}catch(e){msg(e.message||String(e))}};
