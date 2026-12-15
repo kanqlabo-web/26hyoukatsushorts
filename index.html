@@ -172,7 +172,10 @@ main{max-width:1240px;margin:0 auto;padding:0 16px 40px;display:grid;gap:18px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
 .colors{display:flex;gap:10px;flex-wrap:wrap}
 .colors label{display:flex;align-items:center;gap:6px;font-size:14px}
-.colors input{width:44px;height:36px;border:0;background:none;padding:0}
+.colors{align-items:center}
+.colors input{width:36px;height:36px;border:0;background:none;padding:0}
+.colors .sw{width:40px;min-height:40px;height:40px;padding:0;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 2px rgba(0,0,0,.12)}
+.colors .sw.on,.colors .swc.on input{outline:3px solid var(--ink);outline-offset:3px;border-radius:50%}
 </style>
 <main>
 <div class="card" id="progCard" hidden>
@@ -351,7 +354,8 @@ function renderMembers(){
  <div class="mfoot"><i class="mst"></i><span class="warn"></span><span class="mact">${driveLink(m)}</span></div></div>`).join('');updateBadges();
 }
 function renderPools(){$('slot-group').innerHTML=box('cfg:group','イントロ（全お世話会共通）','image/*,video/*')}
-function renderColors(){const v=S.cfg.evColor||RED;$('colors').innerHTML=`<label><input type="color" value="${esc(v)}" data-ev="1">お世話会名</label>${v.toLowerCase()!==RED?'<button data-ev-reset="1">赤に戻す</button>':''}`}
+const EV_PRESETS=[['赤','#e8202a'],['オレンジ','#f26b0f'],['黄','#f2b705'],['黄緑','#7cbf1e'],['緑','#17b36b'],['水色','#1a9fe0'],['青','#2e3fd1'],['紫','#7b3fd1'],['ピンク','#e8337f']];/* 期の色と同じ、はっきりした色合い */
+function renderColors(){const v=(S.cfg.evColor||RED).toLowerCase();$('colors').innerHTML=EV_PRESETS.map(([n,c])=>`<button class="sw${v===c?' on':''}" style="--c:${c}" data-ev-set="${c}" aria-label="${n}" title="${n}"></button>`).join('')+`<label class="swc${EV_PRESETS.some(x=>x[1]===v)?'':' on'}"><input type="color" value="${esc(v)}" data-ev="1">ほかの色</label>`}
 function render(){renderMembers();renderPools()}
 function fillCfg(){$('cEvent').value=S.cfg.eventName;renderColors()}
 
@@ -472,7 +476,7 @@ $('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))closeFocus(false)})
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&FE)closeFocus(false);const b=e.target.closest&&e.target.closest('[data-focus],[data-pick]');if(b&&(e.key==='Enter'||e.key===' ')){e.preventDefault();b.dataset.pick?pick(b.dataset.pick,false):openFocus(b.dataset.focus)}});
 $('colors').addEventListener('input',e=>{if(!e.target.dataset.ev)return;S.cfg.evColor=e.target.value;saveCfg()});
 $('colors').addEventListener('change',()=>renderColors());
-$('colors').addEventListener('click',e=>{if(!e.target.closest('[data-ev-reset]'))return;S.cfg.evColor=RED;renderColors();saveCfg()});
+$('colors').addEventListener('click',e=>{const b=e.target.closest('[data-ev-set]');if(!b)return;S.cfg.evColor=b.dataset.evSet;renderColors();saveCfg()});
 $('cEvent').addEventListener('input',e=>{S.cfg.eventName=e.target.value;saveCfg()});
 
 
