@@ -126,6 +126,7 @@ main{max-width:1240px;margin:0 auto;padding:0 16px 40px;display:grid;gap:18px}
 .slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .slot{display:grid;gap:4px;font-size:12px;color:var(--mute);text-align:center}
 .box{aspect-ratio:2/3;border-radius:8px;overflow:hidden;position:relative;background:#000;display:block}
+.box .ph{position:absolute;inset:0;display:grid;place-content:center;gap:4px;text-align:center;color:#ccc;font-size:12px;padding:4px;background:#2a2730}.box .ph small{font-size:10px;line-height:1.3}
 .box img,.box video{width:100%;height:100%;object-fit:cover;display:block}
 .box.empty{background:none;border:2px dashed var(--line);display:grid;place-items:center;color:var(--mute);cursor:pointer}
 .box input{display:none}
@@ -158,7 +159,7 @@ main{max-width:1240px;margin:0 auto;padding:0 16px 40px;display:grid;gap:18px}
 
 <div class="card">
 <h2>メンバー（5人）</h2>
-<div class="drv"><button id="bDrive" class="pri"><svg class="i" viewBox="0 0 24 24"><path d="M8 3h8l6 10-4 7H6l-4-7z"/><path d="M8 3l6 10H2M16 3l-6 10h12"/></svg>ドライブから読み込み直す</button><span class="note" id="drvNote">ドライブの「紹介動画/（お世話会）/（あだ名）」から素材を入れ直します</span></div>
+<div class="drv"><button id="bDrive" class="pri"><svg class="i" viewBox="0 0 24 24"><path d="M8 3h8l6 10-4 7H6l-4-7z"/><path d="M8 3l6 10H2M16 3l-6 10h12"/></svg>ドライブから読み込み直す</button><button id="bLoad" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>ドライブの素材を読み込む</button><span class="note" id="drvNote">ドライブの「紹介動画/（お世話会）/（あだ名）」から素材を入れ直します</span></div>
 <p class="note">「まとめて選ぶ」で動画1本と写真3枚を一度に入れられます（動画→紹介動画、写真→選んだ順に1〜3）。ドラッグで入れ替え（スマホは長押ししてから）、タップで映す位置や動画の使う部分を調整できます。</p>
 <div class="mem" id="mem"></div>
 </div>
@@ -265,7 +266,7 @@ const IDB=(()=>{let p=null;const open=()=>p||(p=new Promise((res,rej)=>{const r=
  const tx=(mode,fn)=>open().then(d=>new Promise((res,rej)=>{const t=d.transaction('m',mode),st=t.objectStore('m');const q=fn(st);t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}));
  return{put:(k,v)=>tx('readwrite',s=>s.put(v,k)),get:k=>tx('readonly',s=>s.get(k)),del:k=>tx('readwrite',s=>s.delete(k)),keys:()=>tx('readonly',s=>s.getAllKeys())}})();
 async function putFile(f,slot){
- const kind=f.type.startsWith('video')?'video':'image';
+ const kind=f.type.startsWith('video')?'video':'image';if(kind==='image'){const v=await toViewable(f,f.name);if(v!==f)f=new File([v],f.name.replace(/\.hei[cf]$/i,'.jpg'),{type:'image/jpeg'})}
  const tmp='local-'+uid(),url=URL.createObjectURL(f);
  MEDIA[tmp]={id:tmp,kind,url,uploading:!!assets||(CL.on&&!!CL.cur)};const ref={id:tmp,kind};
  slot.set(ref);loadMedia(ref);render();
@@ -294,7 +295,7 @@ function box(key,label,accept){
  const r=slotOf(key).get();
  if(!r)return `<div class="slot"><div class="box empty" data-pick="${esc(key)}" data-drop="${esc(key)}" role="button" tabindex="0" aria-label="${esc(label)}を追加">${IC.plus}</div>${esc(label)}</div>`;
  const u=esc(urlOf(r)),o=MEDIA[r.id]||{};
- const inner=r.kind==='image'?`<img src="${u}" alt="" draggable="false">`:`<video src="${u}#t=0.5" muted playsinline preload="metadata"></video>`;
+ const inner=!u?`<div class="ph"><b>${r.kind==='video'?'動画':'写真'}</b><small>${esc(o.err||(r.id.startsWith('gd-')?'ドライブから未読込':'読み込み中'))}</small></div>`:r.kind==='image'?`<img src="${u}" alt="" draggable="false">`:`<video src="${u}#t=0.5" muted playsinline preload="metadata"></video>`;
  return `<div class="slot"><div class="box" data-focus="${esc(key)}" data-drop="${esc(key)}" role="button" tabindex="0" aria-label="${esc(label)}の焦点を設定">${inner}<span class="fc" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></span>${o.uploading?'<span class="up">保存中</span>':''}<button class="rm" data-clear="${esc(key)}" aria-label="外す">${IC.x}</button></div>${esc(label)}</div>`;
 }
 function driveLink(m){const id=m.folder||(CL.cur&&CL.cur.id);if(!id||!CL.on)return '';return `<a class="dlink" href="https://drive.google.com/drive/folders/${encodeURIComponent(id)}" target="_blank" rel="noopener"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M14 13h5M17 10l3 3-3 3"/></svg>ドライブで開く</a>`}
@@ -827,10 +828,15 @@ const CL={on:false,user:null,token:null,tokenExp:0,F:null,A:null,fs:null,auth:nu
  async fetchDrive(r){try{const c=await IDB.get(r.id);if(c){MEDIA[r.id].url=URL.createObjectURL(c);return true}}catch(e){}
   if(!this.tokenTok||Date.now()>this.tokenExp-60000){this.pending.add(r.id);drvNote();return false}
   try{const fid=r.id.slice(3);msg('ドライブから読み込み中…');const res=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(fid)+'?alt=media&supportsAllDrives=true',{headers:{Authorization:'Bearer '+this.tokenTok}});
-   if(!res.ok)throw new Error(res.status);const b=await res.blob();IDB.put(r.id,b).catch(()=>{});MEDIA[r.id].url=URL.createObjectURL(b);this.pending.delete(r.id);drvNote();msg('');return true}
-  catch(e){this.pending.add(r.id);drvNote();msg('ドライブから読み込めませんでした（'+e.message+'）');return false}}};
+   if(!res.ok)throw new Error(res.status===403?'許可がありません':res.status===404?'ファイルが見つかりません':String(res.status));let b=await res.blob();if(r.kind==='image')b=await toViewable(b,r.name);IDB.put(r.id,b).catch(()=>{});MEDIA[r.id].err='';MEDIA[r.id].url=URL.createObjectURL(b);this.pending.delete(r.id);drvNote();msg('');return true}
+  catch(e){this.pending.add(r.id);MEDIA[r.id].err='読み込めません（'+e.message+'）';drvNote();msg('ドライブから読み込めませんでした（'+e.message+'）');render();return false}}};
+/* iPhoneの写真（HEIC）は、表示できないブラウザ用にJPEGに変換する */
+async function toViewable(b,name){const heic=/hei[cf]/i.test(b.type)||/\.hei[cf]$/i.test(name||'');if(!heic)return b;
+ try{const bm=await createImageBitmap(b);bm.close&&bm.close();return b}catch(e){}
+ try{msg('写真（HEIC）を変換中…');await loadScript('https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js');const j=await heic2any({blob:b,toType:'image/jpeg',quality:0.9});return Array.isArray(j)?j[0]:j}catch(e){return b}}
 function loadScript(src){return new Promise((ok,ng)=>{if([...document.scripts].some(x=>x.src===src))return ok();const e=document.createElement('script');e.src=src;e.async=true;e.onload=ok;e.onerror=()=>ng(new Error('読み込めませんでした'));document.head.appendChild(e)})}
-function drvNote(){const n=CL.pending.size;$('drvNote').textContent=n?`ドライブの素材が${n}件まだ読み込めていません。ボタンを押すとログインして読み込みます`:'ドライブの「紹介動画/（お世話会）/（あだ名）」から素材を入れ直します'}
+function drvNote(){const n=CL.pending.size;$('bLoad').hidden=!n;$('drvNote').textContent=n?`ドライブの素材が${n}件まだ読み込めていません。「ドライブの素材を読み込む」を押してください（ログインの確認が出ます）`:'ドライブの「紹介動画/（お世話会）/（あだ名）」から素材を入れ直します'}
+$('bLoad').onclick=async()=>{try{await CL.token(true);retryDrive()}catch(e){msg(e.message)}};
 $('bLogin').onclick=async()=>{if(!CL.A){msg('準備中です。少し待ってからもう一度押してください');return}if(CL.user&&!CL.pending.size){await CL.A.signOut(CL.auth);CL.tokenTok=null;return}try{await CL.login();retryDrive()}catch(e){msg(e.message)}};
 function retryDrive(){for(const id of [...CL.pending]){const r=allRefs().find(x=>x.id===id);if(r&&MEDIA[id]){MEDIA[id].dl=null;loadMedia(r)}}}
 /* ドライブ：お世話会のフォルダを選んで、あだ名のフォルダから振り分け */
@@ -935,7 +941,7 @@ async function boot(){
   setSave('保存済み');fillCfg();render();rebuild();preload();
  }catch(e){clearTimeout(to);setSave('読み込めませんでした')}
 }
-window.__gen={S,draw:t=>draw(t),rebuild,preload,fonts,schedule:t=>schedule(t,false),get TL(){return TL},cv};
+window.__gen={S,render:()=>render(),draw:t=>draw(t),rebuild,preload,fonts,schedule:t=>schedule(t,false),get TL(){return TL},cv};
 boot();
 }
 </script>
