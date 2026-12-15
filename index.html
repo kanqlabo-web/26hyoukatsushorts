@@ -78,6 +78,22 @@ header .login{min-height:36px;padding:0 12px;background:#fff;color:#26232d;font-
 .cur{display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:1400px;margin:12px auto 0;padding:0 20px}
 .cur b{font-size:18px}
 </style>
+<style>
+.start{display:none;min-height:calc(100dvh - 70px);place-items:center;padding:24px 16px}
+.start.on{display:grid}
+.start>div{display:grid;gap:18px;justify-items:center;text-align:center;width:min(360px,100%)}
+.start svg.lg{width:min(320px,80vw);height:auto}
+.start h1{font:700 22px/1.3 "Zen Kaku Gothic New",sans-serif;margin:0}
+.start .big{width:100%;min-height:56px;font-size:18px;border-radius:14px}
+.start .small{background:none;color:var(--mute);font-size:14px;font-weight:400;min-height:40px;text-decoration:underline;text-underline-offset:3px}
+</style>
+<section class="start" id="start"><div>
+<svg class="lg" viewBox="0 0 400 112" aria-label="KITAKAN"><text x="200" y="78" text-anchor="middle" textLength="380" lengthAdjust="spacingAndGlyphs" font-family='Impact,Anton,sans-serif' font-size="96" fill="#e8202a">KITAKAN</text><text x="200" y="104" text-anchor="middle" textLength="380" lengthAdjust="spacing" font-family='"つなぎゴシック","Tsunagi Gothic","Noto Sans JP",sans-serif' font-weight="900" font-size="22" fill="#e8202a">北関東信越支部大学生年代表現活動</text></svg>
+<h1>ショート動画メーカー</h1>
+<button class="pri big" id="sLogin"><svg class="i" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg>Googleでログイン</button>
+<p class="note" id="sNote" style="margin:0">ログインすると、ドライブの素材を使ってお世話会ごとに作れて、みんなと共有できます。</p>
+<button class="small" id="sLocal">この端末だけで作る</button>
+</div></section>
 <section class="choose" id="choose"><h2>お世話会を選ぶ</h2><p class="note" id="chNote">編集するお世話会を選んでください。</p>
 <div class="ctl"><button id="chRefresh"><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2.3 5.7M20 4v7h-7"/></svg>ドライブから一覧を更新</button></div>
 <div class="olist" id="olist"></div></section>
@@ -809,14 +825,14 @@ const FB={apiKey:"AIzaSyDFBoS_DMNN9EB7ohza1ijwHpDzFD93WBA",authDomain:"zukai-8a3
 const COL='shorts26';
 const CL={on:false,user:null,token:null,tokenExp:0,F:null,A:null,fs:null,auth:null,
  async init(){if(!/github\.io$|localhost$/.test(location.hostname)&&!location.search.includes('cloud'))return;
-  $('bLogin').hidden=false;
+  $('bLogin').hidden=false;showStart(true);$('sNote').textContent='読み込み中…';
   try{const V='https://www.gstatic.com/firebasejs/12.19.0/';const [ap,au,fs]=await Promise.all([import(V+'firebase-app.js'),import(V+'firebase-auth.js'),import(V+'firebase-firestore.js')]);
    this.F=fs;this.A=au;const app=ap.initializeApp(FB,'shorts');this.fs=fs.getFirestore(app);this.auth=au.getAuth(app);await au.setPersistence(this.auth,au.browserLocalPersistence).catch(()=>{});
-   au.onAuthStateChanged(this.auth,u=>this.onUser(u))}catch(e){setSave('共有の準備に失敗しました')}},
+   au.onAuthStateChanged(this.auth,u=>this.onUser(u))}catch(e){setSave('共有の準備に失敗しました');$('sNote').textContent='ログインの準備に失敗しました。通信状況を確認するか、この端末だけで作ってください';$('sLogin').disabled=true}},
  cur:null,
  async onUser(u){this.user=u;$('bLogin').textContent=u?(u.email||'ログイン中').replace(/@.*/,'')+'（ログアウト）':'Googleでログイン';
-  if(!u){this.on=false;this.cur=null;showChoose(false);setSave('この端末に保存');return}
-  showChoose(true);setTimeout(()=>listOsewa(tokenOK()),300)},
+  if(!u){this.on=false;this.cur=null;showChoose(false);$('sNote').textContent='ログインすると、ドライブの素材を使ってお世話会ごとに作れて、みんなと共有できます。';if(!localMode)showStart(true);setSave('この端末に保存');return}
+  showStart(false);showChoose(true);setTimeout(()=>listOsewa(tokenOK()),300)},
  async saveDoc(){if(!this.on||!this.cur)return;try{setSave('保存中');await this.F.setDoc(this.F.doc(this.fs,COL,this.cur.id),JSON.parse(JSON.stringify({name:this.cur.name,cfg:S.cfg,members:S.members,at:Date.now(),by:this.user&&this.user.email||''})));setSave('共有：保存済み')}catch(e){setSave(/permission/i.test(e.message)?'共有の権限がありません（ルール未設定）':'保存できませんでした')}},
  save(){clearTimeout(this._st);this._st=setTimeout(()=>this.saveDoc(),500)},
  async saveOld(id,data){if(!this.on)return;try{setSave('保存中');await this.F.setDoc(this.F.doc(this.fs,COL,id),JSON.parse(JSON.stringify(data)));setSave('共有：保存済み')}catch(e){setSave('保存できませんでした')}},
@@ -892,6 +908,12 @@ async function listOsewa(useDrive){
  box.innerHTML=arr.length?arr.map(it=>`<button class="oitem" data-osewa="${esc(it.id)}" data-name="${esc(it.name)}" data-saved="${it.saved?1:''}"><b>${esc(it.name)}</b><small>${it.members.length?esc(it.members.join('・')):'まだ作っていません（選ぶとドライブから読み込みます）'}</small><span>${it.saved?'作成済み':'新規'}</span></button>${it.saved?`<button class="odel" data-del-osewa="${esc(it.id)}">${esc(it.name)} の保存データを消す</button>`:''}`).join('')
   :'<p class="note">まだ一覧がありません。「ドライブから一覧を更新」を押してください。</p>';
  if(!useDrive&&!osewaDrive&&!prefetching)$('chNote').textContent='編集するお世話会を選んでください。ドライブに新しいお世話会のフォルダを作ったときは「ドライブから一覧を更新」を押してください。'}
+
+/* 最初の画面：ログインか、この端末だけで作るか */
+let localMode=false;
+function showStart(on){$('start').classList.toggle('on',on);$('bLogin').style.visibility=on?'hidden':'';$('saveState').style.visibility=on?'hidden':'';if(on){$('choose').classList.remove('on');$('curBar').hidden=true;document.querySelector('.wrap').style.display='none'}else if(!$('choose').classList.contains('on'))document.querySelector('.wrap').style.display=''}
+$('sLogin').onclick=async()=>{if(!CL.A){$('sNote').textContent='準備中です。少し待ってからもう一度押してください';return}try{await CL.login()}catch(e){$('sNote').textContent=e.message}};
+$('sLocal').onclick=()=>{localMode=true;showStart(false);setSave('この端末に保存')};
 $('chRefresh').onclick=()=>listOsewa(true);
 $('olist').addEventListener('click',async e=>{const dl=e.target.closest('[data-del-osewa]');
  if(dl){if(!dl.classList.contains('armed')){dl.classList.add('armed');dl.dataset.t=dl.textContent;dl.textContent='もう一度押すと消します（ドライブのファイルは消えません）';setTimeout(()=>{dl.classList.remove('armed');dl.textContent=dl.dataset.t},3000);return}
