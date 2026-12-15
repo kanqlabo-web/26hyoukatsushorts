@@ -323,7 +323,7 @@ async function putFile(f,slot){
 }
 function slotOf(key){
  const [a,b,c]=key.split(':');
- if(a==='cfg')return{key,get:()=>S.cfg[b],set:r=>S.cfg[b]=r,save:saveCfg};
+ if(a==='cfg')return b==='group'?{key,get:()=>S.cfg.group,set:r=>{S.cfg.group=r;COMMON.group=r},save:()=>{saveCfg();saveCommon()}}:{key,get:()=>S.cfg[b],set:r=>S.cfg[b]=r,save:saveCfg};
  const m=S.members.find(x=>x.id===b);
  if(c==='intro')return{key,m,k:'intro',get:()=>m.intro,set:r=>m.intro=r,save:()=>saveMem(m)};
  return{key,m,k:+c,get:()=>m.photos[+c],set:r=>m.photos[+c]=r,save:()=>saveMem(m)};
@@ -349,7 +349,7 @@ function renderMembers(){
  <div class="slots">${box('m:'+m.id+':intro','紹介動画','video/*,image/*')}${box('m:'+m.id+':0','写真1 上','image/*,video/*')}${box('m:'+m.id+':1','写真2 下','image/*,video/*')}${box('m:'+m.id+':2','写真3 中','image/*,video/*')}</div>
  <div class="mfoot"><i class="mst"></i><span class="warn"></span><span class="mact">${driveLink(m)}</span></div></div>`).join('');updateBadges();
 }
-function renderPools(){$('slot-group').innerHTML=box('cfg:group','集合写真','image/*,video/*')}
+function renderPools(){$('slot-group').innerHTML=box('cfg:group','イントロ（全お世話会共通）','image/*,video/*')}
 function renderColors(){$('colors').innerHTML=[1,2,3,4].map(n=>`<label><input type="color" value="${esc(S.cfg.colors[n])}" data-gen="${n}">${n}期</label>`).join('')}
 function render(){renderMembers();renderPools()}
 function fillCfg(){$('cEvent').value=S.cfg.eventName;renderColors()}
@@ -903,7 +903,7 @@ $('bLoad').onclick=async()=>{try{await CL.token();retryDrive();await flushUpload
 $('bLogin').onclick=async()=>{if(!CL.A){msg('準備中です。少し待ってからもう一度押してください');return}if(CL.user&&!CL.pending.size){await CL.A.signOut(CL.auth);CL.tokenTok=null;return}try{await CL.login();retryDrive()}catch(e){msg(e.message)}};
 function retryDrive(){for(const id of [...CL.pending]){const r=allRefs().find(x=>x.id===id);if(r&&MEDIA[id]){MEDIA[id].dl=null;loadMedia(r)}}}
 /* ドライブ：お世話会のフォルダを選んで、あだ名のフォルダから振り分け */
-async function gapiList(q,t){const out=[];let pt='';do{const u='https://www.googleapis.com/drive/v3/files?'+new URLSearchParams({q,fields:'nextPageToken,files(id,name,mimeType)',pageSize:'200',orderBy:'name',supportsAllDrives:'true',includeItemsFromAllDrives:'true',...(pt?{pageToken:pt}:{})});
+async function gapiList(q,t,order){const out=[];let pt='';do{const u='https://www.googleapis.com/drive/v3/files?'+new URLSearchParams({q,fields:'nextPageToken,files(id,name,mimeType)',pageSize:'200',orderBy:order||'name',supportsAllDrives:'true',includeItemsFromAllDrives:'true',...(pt?{pageToken:pt}:{})});
  const r=await fetch(u,{headers:{Authorization:'Bearer '+t}});if(!r.ok)throw new Error('ドライブの一覧を読めませんでした（'+r.status+'）');const j=await r.json();out.push(...j.files);pt=j.nextPageToken||''}while(pt);return out}
 async function pickFolder(t){await loadScript('https://apis.google.com/js/api.js');await new Promise((ok,ng)=>gapi.load('picker',{callback:ok,onerror:()=>ng(new Error('フォルダ選択を読み込めませんでした'))}));
  const G=google.picker;return new Promise((ok,ng)=>{const v=new G.DocsView(G.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder');
@@ -912,17 +912,25 @@ async function pickFolder(t){await loadScript('https://apis.google.com/js/api.js
 const norm=x=>String(x||'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,'');
 const kindOf=f=>/^video\//.test(f.mimeType)?'video':/^image\//.test(f.mimeType)?'image':null;
 /* お世話会：ドライブの「紹介動画」フォルダの中のフォルダ＝お世話会 */
+/* イントロ（集合写真・動画）は全お世話会共通。Firestoreの shorts26/_common に設定、ドライブはお世話会フォルダが並ぶ親フォルダに置く */
+let COMMON={group:null},COMMONP='';try{const c=JSON.parse(localStorage.getItem('kgenCommon')||'null');if(c){COMMON.group=c.group||null;COMMONP=c.p||''}}catch(e){}
+function keepCommon(){try{localStorage.setItem('kgenCommon',JSON.stringify({group:COMMON.group,p:COMMONP}))}catch(e){}}
+function saveCommon(){keepCommon();if(!CL.on)return;clearTimeout(saveCommon._t);saveCommon._t=setTimeout(async()=>{try{await CL.F.setDoc(CL.F.doc(CL.fs,COL,'_common'),JSON.parse(JSON.stringify({group:COMMON.group,at:Date.now(),by:CL.user&&CL.user.email||''})))}catch(e){setSave('共通のイントロを保存できませんでした')}},500)}
+async function commonFolder(t){if(!COMMONP){await findOsewa(ROOT_ID,t,0);keepCommon()}if(!COMMONP)throw new Error('イントロを置くフォルダが見つかりません');return COMMONP}
+/* ドライブの親フォルダに置いた写真・動画をイントロにする（いちばん新しく置いたもの） */
+async function syncCommon(t){const p=await commonFolder(t);const fs=(await gapiList(`'${p}' in parents and trashed=false`,t,'modifiedTime desc')).filter(kindOf);if(!fs.length)return [];
+ const f=fs[0],old=COMMON.group;if(!old||old.id!=='gd-'+f.id){COMMON.group={id:'gd-'+f.id,kind:kindOf(f),name:f.name};saveCommon();if(CL.cur){S.cfg.group=COMMON.group;render();rebuild();preload()}}return [f]}
 const ROOT_ID='1N077TAUVI_9O0uxM06097_p5FNm_VQr6';/* ドライブの「紹介動画」フォルダ */
 let osewaDrive=null;
 const tokenOK=()=>CL.tokenTok&&Date.now()<CL.tokenExp-60000;
 function showChoose(on){if(!on)setTimeout(drvNote,0);$('progCard').hidden=on||!CL.cur;if(!on&&CL.cur){$('pSt').value=stNorm(S.cfg.status);$('pMemo').value=S.cfg.memo||''}$('choose').classList.toggle('on',on);document.querySelector('.wrap').style.display=on?'none':'';$('curBar').hidden=on||!CL.cur;if(CL.cur)$('curName').textContent=CL.cur.name}
 /* 「お世話会」が名前に入ったフォルダを、紹介動画フォルダの中から探す（3階層まで） */
 async function findOsewa(id,t,depth){const ds=await gapiList(`'${id}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,t);const out=[];
- for(const d of ds){if(/お世話会/.test(d.name))out.push(d);else if(depth<2)out.push(...await findOsewa(d.id,t,depth+1))}return out}
+ for(const d of ds){if(/お世話会/.test(d.name)){out.push(d);if(!COMMONP)COMMONP=id}else if(depth<2)out.push(...await findOsewa(d.id,t,depth+1))}return out}
 /* ログインしたら、全部のお世話会の写真・動画をまとめてこの端末に読み込んでおく（1時間の期限を気にしなくてよいように） */
 let prefetching=false;
-async function prefetchAll(folders,t){if(prefetching)return;prefetching=true;
- try{const have=new Set(await IDB.keys().catch(()=>[]));const files=[];
+async function prefetchAll(folders,t,extra){if(prefetching)return;prefetching=true;
+ try{const have=new Set(await IDB.keys().catch(()=>[]));const files=[...(extra||[])];
   for(const o of folders){const kids=await gapiList(`'${o.id}' in parents and trashed=false`,t);files.push(...kids.filter(kindOf));const mem=[];
    for(const d of kids.filter(f=>f.mimeType==='application/vnd.google-apps.folder')){const fs=(await gapiList(`'${d.id}' in parents and trashed=false`,t)).filter(kindOf);files.push(...fs);
     mem.push({name:d.name,id:d.id,v:fs.filter(f=>kindOf(f)==='video').length,p:fs.filter(f=>kindOf(f)==='image').length})}
@@ -940,9 +948,9 @@ async function listOsewa(useDrive){
  if(useDrive&&!tokenOK()){try{await CL.token()}catch(e){msg(e.message);useDrive=false}}
  const box=$('olist');box.innerHTML='<p class="note">読み込み中…</p>';
  const items=new Map();
- try{const ds=await CL.F.getDocs(CL.F.collection(CL.fs,COL));ds.forEach(d=>{const x=d.data();if(x&&x.name)items.set(d.id,{id:d.id,name:x.name,saved:true,doc:x})})}
+ try{const ds=await CL.F.getDocs(CL.F.collection(CL.fs,COL));ds.forEach(d=>{const x=d.data();if(d.id==='_common'){if(x&&'group' in x){COMMON.group=x.group||null;keepCommon()}return}if(x&&x.name)items.set(d.id,{id:d.id,name:x.name,saved:true,doc:x})})}
  catch(e){$('chNote').textContent=/permission/i.test(e.message)?'共有の権限がありません。FirebaseのFirestoreのルールに shorts26 を追加してください':'共有データを読めませんでした'}
- if(useDrive){try{const t=await CL.token();osewaDrive=await findOsewa(ROOT_ID,t,0);if(!osewaDrive.length)throw new Error('「お世話会」という名前のフォルダが見つかりませんでした');prefetchAll(osewaDrive,t)}
+ if(useDrive){try{const t=await CL.token();osewaDrive=await findOsewa(ROOT_ID,t,0);if(!osewaDrive.length)throw new Error('「お世話会」という名前のフォルダが見つかりませんでした');keepCommon();const cf=await syncCommon(t).catch(()=>[]);prefetchAll(osewaDrive,t,cf)}
   catch(e){msg(e.message)}}
  if(osewaDrive)for(const f of osewaDrive){const it=items.get(f.id);if(it)it.name=f.name;else items.set(f.id,{id:f.id,name:f.name,saved:false})}
  for(const id in DRV)if(!items.has(id)&&(!osewaDrive||osewaDrive.some(f=>f.id===id)))items.set(id,{id,name:DRV[id].name,saved:false});
@@ -1015,7 +1023,7 @@ async function openOsewa(id,name,saved,push){
   msg('');const d=await CL.F.getDoc(CL.F.doc(CL.fs,COL,id));CL.cur={id,name};
   if(d.exists()){const x=d.data();S.cfg=Object.assign(JSON.parse(JSON.stringify(DEF)),x.cfg||{},{colors:Object.assign({},DEF.colors,x.cfg&&x.cfg.colors)});S.members=(x.members||[]).map(normMember)}
   else{S.cfg=JSON.parse(JSON.stringify(DEF));S.cfg.eventName=name;S.members=[]}
-  fixMembers();if(!d.exists())S.members.forEach(m=>{m.name='';m.gen=1});/* 新しいお世話会には、ほかのお世話会の名前を入れない */CL.on=true;try{localStorage.setItem('kgenCur',JSON.stringify(CL.cur))}catch(err){}
+  S.cfg.group=COMMON.group?JSON.parse(JSON.stringify(COMMON.group)):null;fixMembers();if(!d.exists())S.members.forEach(m=>{m.name='';m.gen=1});/* 新しいお世話会には、ほかのお世話会の名前を入れない */CL.on=true;try{localStorage.setItem('kgenCur',JSON.stringify(CL.cur))}catch(err){}
   showChoose(false);fillCfg();render();rebuild();preload();
   if(push)pushNav({scr:'edit',id,name});
   if(!d.exists()){await importFolder(id,name);CL.saveDoc()}else setSave('共有：保存済み')}
@@ -1031,7 +1039,7 @@ async function memberFolder2(m,t){if(m.folder)return m.folder;const nm=m.name||(
  const r=await fetch('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:JSON.stringify({name:nm,mimeType:'application/vnd.google-apps.folder',parents:[CL.cur.id]})});
  if(!r.ok)throw new Error('フォルダを作れませんでした（'+r.status+'）');m.folder=(await r.json()).id;return m.folder}
 async function upDrive(f,slot){const t=await CL.token();let parent,name=f.name;
- if(slot.m){parent=await memberFolder(slot.m,t);name=(slot.k==='intro'?'紹介動画_':(slot.k+1)+'_')+f.name}else{parent=CL.cur.id;name='集合_'+f.name}
+ if(slot.m){parent=await memberFolder(slot.m,t);name=(slot.k==='intro'?'紹介動画_':(slot.k+1)+'_')+f.name}else{parent=await commonFolder(t);name='イントロ_'+f.name}
  return 'gd-'+(await uploadTo(parent,name,f,t)).id}
 async function uploadTo(parent,name,f,t){msg('ドライブに保存中…');
  const st=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':f.type||'application/octet-stream'},body:JSON.stringify({name,parents:[parent]})});
@@ -1042,7 +1050,7 @@ async function uploadTo(parent,name,f,t){msg('ドライブに保存中…');
  return up}
 async function importFolder(fid,fname){
  const t=await CL.token();msg('「'+fname+'」を読み込み中…');
- const kids=await gapiList(`'${fid}' in parents and trashed=false`,t);const dirs=kids.filter(f=>f.mimeType==='application/vnd.google-apps.folder'),loose=kids.filter(kindOf);
+ const kids=await gapiList(`'${fid}' in parents and trashed=false`,t);const dirs=kids.filter(f=>f.mimeType==='application/vnd.google-apps.folder');
  if(!dirs.length)throw new Error('「'+fname+'」の中に、あだ名のフォルダが見つかりませんでした');
  /* 名前が合うフォルダはその人へ。合わないものは残りの人へ順に入れ、名前もフォルダ名にする */
  const used=new Set(),plan=new Map();S.members.forEach(m=>{const d=dirs.find(d=>!used.has(d.id)&&m.name&&norm(d.name)===norm(m.name));if(d){used.add(d.id);plan.set(m,d)}});
@@ -1051,7 +1059,6 @@ async function importFolder(fid,fname){
   const vids=fs.filter(f=>kindOf(f)==='video'),imgs=fs.filter(f=>kindOf(f)==='image');const ref=f=>({id:'gd-'+f.id,kind:kindOf(f),name:f.name});
   const keep=(old,f)=>f?Object.assign({},old&&old.id==='gd-'+f.id?old:{},ref(f)):old;
   m.folder=d.id;m.intro=keep(m.intro,vids[0]||imgs[3]);m.photos=[0,1,2].map(k=>keep(m.photos[k],imgs[k]||(k===2&&!imgs[2]&&vids[1])||null))}
- if(loose.length)S.cfg.group=Object.assign({},S.cfg.group&&S.cfg.group.id==='gd-'+loose[0].id?S.cfg.group:{},{id:'gd-'+loose[0].id,kind:kindOf(loose[0]),name:loose[0].name});
  S.cfg.eventName=fname;fillCfg();render();rebuild();await preload();CL.save();
  const miss=dirs.length>S.members.length?`（${dirs.length-S.members.length}人分のフォルダは入りきりませんでした）`:'';
  msg(`「${fname}」から${plan.size}人分を読み込みました${miss}。期と並び順を確認してください`)}
