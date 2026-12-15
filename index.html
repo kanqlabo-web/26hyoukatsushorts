@@ -63,6 +63,7 @@ header .t{font-weight:700;font-size:15px;opacity:.85}
 .out video{width:180px;max-width:100%;border-radius:8px;background:#000}
 #msg{font-size:14px;color:var(--mute);min-height:1.5em}
 </style>
+<div class="wrap">
 <section class="stage">
 <div>
 <div class="cv"><div id="vpool" aria-hidden="true"></div><canvas id="cv" width="540" height="960"></canvas></div>
@@ -80,11 +81,20 @@ header .t{font-weight:700;font-size:15px;opacity:.85}
 
 <style>
 main{max-width:1240px;margin:0 auto;padding:0 16px 40px;display:grid;gap:18px}
+/* パソコン：左にプレビュー（固定）、右に設定 */
+@media(min-width:1000px){
+.wrap{display:grid;grid-template-columns:400px minmax(0,1fr);gap:24px;max-width:1400px;margin:0 auto;padding:20px 20px 40px;align-items:start}
+.wrap .stage{position:sticky;top:12px;grid-template-columns:minmax(0,1fr);padding:0;margin:0}
+.wrap .cv{width:100%;max-height:calc(100vh - 230px);width:min(100%,calc((100vh - 230px)*9/16));margin:0 auto}
+.wrap main{padding:0;max-width:none;margin:0}
+.mem{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}
+}
 .card{background:var(--card);border-radius:16px;padding:18px}
 .mem{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
 .m{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px}
-.mrow{display:grid;grid-template-columns:minmax(0,1fr) 96px auto;gap:8px;align-items:end}
-.mbtn{display:flex;gap:4px;flex-wrap:wrap}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:8px;align-items:end}
+.mbtn{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.mbtn [data-bulk]{margin-right:auto}
 .box.drag{opacity:.35}.box.over{outline:3px solid var(--red);outline-offset:2px}
 .ghost{position:fixed;z-index:30;width:64px;aspect-ratio:2/3;border-radius:8px;overflow:hidden;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.4);transform:translate(-50%,-60%)}
 .ghost img,.ghost video{width:100%;height:100%;object-fit:cover}
@@ -100,7 +110,7 @@ main{max-width:1240px;margin:0 auto;padding:0 16px 40px;display:grid;gap:18px}
 .box{cursor:pointer}.box .fc{position:absolute;left:3px;bottom:3px;width:26px;height:26px;border-radius:13px;background:rgba(0,0,0,.6);color:#fff;display:grid;place-items:center}.box .fc svg{width:16px;height:16px}
 .box .up{position:absolute;inset:auto 0 0 0;font-size:10px;background:rgba(0,0,0,.6);color:#fff}
 .gendot{display:inline-block;width:12px;height:12px;border-radius:6px;vertical-align:middle;margin-right:6px}
-.pools{display:grid;grid-template-columns:repeat(2,minmax(0,160px));gap:14px}
+.pools{display:grid;grid-template-columns:repeat(2,minmax(0,130px));gap:14px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
 .colors{display:flex;gap:10px;flex-wrap:wrap}
 .colors label{display:flex;align-items:center;gap:6px;font-size:14px}
@@ -128,6 +138,7 @@ main{max-width:1240px;margin:0 auto;padding:0 16px 40px;display:grid;gap:18px}
 <div class="mem" id="mem"></div>
 </div>
 </main>
+</div>
 
 <style>
 @media(max-width:700px){
