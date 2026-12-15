@@ -76,12 +76,12 @@ header .login{min-height:36px;padding:0 12px;background:#fff;color:#26232d;font-
 .oitem:hover{border-color:var(--red)}
 .chip{font-style:normal;font-size:12px;font-weight:700;color:#fff;background:var(--c);border-radius:999px;padding:2px 8px;vertical-align:middle;margin-left:6px}
 .oitem small em{font-style:normal;display:inline-block;margin:3px 6px 0 0;padding:2px 8px;border-radius:6px;background:var(--c);color:#fff;font-weight:700}
-.osum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+.osum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .osum div{background:var(--card);border-radius:12px;padding:10px;text-align:center}.osum b{display:block;font-size:20px}.osum span{font-size:12px;color:var(--mute)}
 .mst{font-style:normal;font-size:12px;font-weight:700;color:#fff;background:var(--c,#8e8a93);border-radius:999px;padding:2px 8px;margin-left:auto}
 .warn{font-size:12px;color:#d98a00;min-height:0}
 .pgrid{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr);gap:12px;align-items:end}
-@media(max-width:600px){.osum{grid-template-columns:repeat(2,minmax(0,1fr))}.pgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.pgrid{grid-template-columns:minmax(0,1fr)}}
 .odel{justify-self:end;min-height:32px;margin-top:-6px;font-size:12px;font-weight:400;background:none;color:var(--mute);padding:0 8px}.odel.armed{color:#fff;background:var(--red)}
 .cur{display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:1400px;margin:12px auto 0;padding:0 20px}
 .cur b{font-size:18px}
@@ -956,7 +956,7 @@ function renderList(){const box=$('olist');if(!box)return;
   all+=ms.length;done+=ok;if(st==='編集中'||st==='確認待ち')busy++;if(st==='公開済')pub++;
   return `<button class="oitem" data-osewa="${esc(it.id)}" data-name="${esc(it.name)}" data-saved="${it.saved?1:''}"><b>${esc(it.name)} ${chip(st,ST_COL[st])}</b>
    <small>${ms.length?mats.map(a=>`<em style="--c:${MAT_COL[a.x.st]}">${esc(a.m.name)}：${MAT_LBL[a.x.st]}</em>`).join(''):'まだ作っていません（選ぶとドライブから読み込みます）'}</small><span>素材 ${ok}/${ms.length}人</span></button>${it.saved?`<button class="odel" data-del-osewa="${esc(it.id)}">${esc(it.name)} の保存データを消す</button>`:''}`}).join('');
- $('osum').innerHTML=LIST.length?[['素材完了',`${done}/${all}人`],['編集中・確認待ち',`${busy}本`],['公開済',`${pub}/${LIST.length}本`],['公開進捗',`${Math.round(pub/LIST.length*100)}%`]].map(([a,b])=>`<div><b>${b}</b><span>${a}</span></div>`).join(''):'';
+ $('osum').innerHTML=LIST.length?[['素材完了',`${done}/${all}人`],['公開済',`${pub}/${LIST.length}本`],['公開進捗',`${Math.round(pub/LIST.length*100)}%`]].map(([a,b])=>`<div><b>${b}</b><span>${a}</span></div>`).join(''):'';
  box.innerHTML=html||'<p class="note">まだ一覧がありません。「ドライブから一覧を更新」を押してください。</p>'}
 /* 未回収の人をLINEに貼れる文章にする */
 function missingText(items){const out=[];for(const it of items){const rows=membersOf(it).map(m=>({m,x:matOf(it.id,m)})).filter(a=>a.x.st!=='完了');if(!rows.length)continue;
