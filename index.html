@@ -198,7 +198,7 @@ main{max-width:1240px;margin:0 auto;padding:0 16px 40px;display:grid;gap:18px}
 <div class="card">
 <h2>メンバー（5人）</h2>
 <div class="drv"><button id="bLoad" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>ドライブと同期</button><span class="note" id="drvNote">素材はドライブの「紹介動画/（お世話会）/（あだ名）」に保存されます</span></div>
-<p class="note">番号をつまんで並べ替え、写真はドラッグで入れ替え（スマホは長押し）、タップで位置を調整。右下のボタンで「まとめて選ぶ」「ドライブで開く」。</p>
+<p class="note">番号をつまんで並べ替え、写真はドラッグで入れ替え（スマホは長押し）、タップで位置を調整。＋からは複数まとめて選べます（動画→紹介動画、写真→写真の枠へ）。</p>
 <div class="mem" id="mem"></div>
 </div>
 </main>
@@ -347,7 +347,7 @@ function renderMembers(){
  <input type="text" value="${esc(m.name)}" data-k="name" maxlength="10" placeholder="名前" aria-label="${i+1}人目の名前">
  <select data-k="gen" aria-label="期" style="border-left:6px solid ${esc(S.cfg.colors[m.gen]||'#888')}">${genOpts(m.gen)}</select></div>
  <div class="slots">${box('m:'+m.id+':intro','紹介動画','video/*,image/*')}${box('m:'+m.id+':0','写真1 上','image/*,video/*')}${box('m:'+m.id+':1','写真2 下','image/*,video/*')}${box('m:'+m.id+':2','写真3 中','image/*,video/*')}</div>
- <div class="mfoot"><i class="mst"></i><span class="warn"></span><span class="mact"><button class="ic" data-bulk="${esc(m.id)}" title="紹介動画と写真3枚をまとめて選ぶ" aria-label="まとめて選ぶ"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><path d="M17 13v8M13 17h8"/></svg></button>${driveLink(m)}</span></div></div>`).join('');updateBadges();
+ <div class="mfoot"><i class="mst"></i><span class="warn"></span><span class="mact">${driveLink(m)}</span></div></div>`).join('');updateBadges();
 }
 function renderPools(){$('slot-group').innerHTML=box('cfg:group','集合写真','image/*,video/*')}
 function renderColors(){$('colors').innerHTML=[1,2,3,4].map(n=>`<label><input type="color" value="${esc(S.cfg.colors[n])}" data-gen="${n}">${n}期</label>`).join('')}
@@ -359,20 +359,23 @@ $('mem').addEventListener('input',e=>{const el=e.target,bx=el.closest('.m');if(!
 let pickFor=null;
 function pick(key,multi){pickFor={key,multi};const p=$('pick');p.multiple=!!multi;p.value='';p.click()}
 $('pick').addEventListener('change',e=>{const fs=[...e.target.files];const pf=pickFor;pickFor=null;e.target.value='';if(!pf||!fs.length)return;
- if(!pf.multi){putFile(fs[0],slotOf(pf.key));return}
- const id=pf.key,keys=['intro',0,1,2].map(k=>'m:'+id+':'+k),slots=keys.map(slotOf);
+ if(!pf.multi||fs.length===1){putFile(fs[0],slotOf(pf.key));return}
+ /* 複数選んだとき：動画→紹介動画、写真→押した枠から順に空いている写真の枠へ。足りなければ押した枠から上書き */
+ const [,id,ck]=pf.key.split(':'),slots=['intro',0,1,2].map(k=>slotOf('m:'+id+':'+k));
  const vids=fs.filter(f=>f.type.startsWith('video')),imgs=fs.filter(f=>!f.type.startsWith('video'));
- /* 動画→紹介動画、写真→写真1〜3（選んだ順）。余りは空いている枠へ */
- const plan=new Map();if(vids[0])plan.set(0,vids.shift());imgs.forEach((f,i)=>{if(i<3)plan.set(i+1,f)});
- const rest=[...vids,...imgs.slice(3)];for(let k=0;k<4&&rest.length;k++)if(!plan.has(k))plan.set(k,rest.shift());
+ const start=ck==='intro'?0:+ck,order=[0,1,2].map(i=>(start+i)%3),plan=new Map();
+ if(vids.length)plan.set(0,vids.shift());
+ const empt=order.filter(k=>!slots[k+1].get()),full=order.filter(k=>slots[k+1].get());
+ for(const k of [...empt,...full]){if(!imgs.length)break;plan.set(k+1,imgs.shift())}
+ const rest=[...vids,...imgs];if(rest.length&&!plan.has(0)&&!slots[0].get())plan.set(0,rest.shift());
  for(const [k,f] of plan)putFile(f,slots[k]);
- if(fs.length>4)msg('5つ以上選んだので、最初の4つだけ入れました')});
+ if(rest.length)msg(`入りきらなかった${rest.length}個は入れていません（1人につき動画1本＋写真3枚）`)});
 let dragJustEnded=false;
 document.addEventListener('click',e=>{
  if(dragJustEnded){dragJustEnded=false;e.preventDefault();return}
  const c=e.target.closest('[data-clear]');if(c){const s=slotOf(c.dataset.clear);s.set(null);s.save();render();return}
  const bk=e.target.closest('[data-bulk]');if(bk){pick(bk.dataset.bulk,true);return}
- const pk=e.target.closest('[data-pick]');if(pk){pick(pk.dataset.pick,false);return}
+ const pk=e.target.closest('[data-pick]');if(pk){pick(pk.dataset.pick,pk.dataset.pick.startsWith('m:'));return}
  const fo=e.target.closest('[data-focus]');if(fo){openFocus(fo.dataset.focus);return}
  const mv=e.target.closest('[data-mv]');if(mv){const i=S.members.findIndex(x=>x.id===mv.closest('.m').dataset.id),j=i+ +mv.dataset.mv;[S.members[i],S.members[j]]=[S.members[j],S.members[i]];S.members.forEach((m,k)=>{if(m.order!==k){m.order=k;saveMem(m)}});render()}
 });
@@ -956,7 +959,7 @@ function saveDRV(){try{localStorage.setItem('kgenDRV',JSON.stringify(DRV))}catch
 /* メンバー1人の素材：ドライブのあだ名フォルダの中身と、アプリの枠のうち多いほう */
 function matOf(oid,m){const dm=DRV[oid]&&DRV[oid].members.find(x=>(m.folder&&x.id===m.folder)||norm(x.name)===norm(m.name));
  const v=(dm&&dm.v>0)||!!(m.intro&&m.intro.kind==='video');const p=Math.min(3,Math.max(dm?dm.p:0,(m.photos||[]).filter(Boolean).length));
- return{v,p,st:v&&p>=3?'完了':v||p>0?'一部回収':'未回収',miss:[...(v?[]:['動画']),...[1,2,3].filter(k=>k>p).map(k=>'写真'+'①②③'[k-1])]}}
+ return{v,p,st:v&&p>=3?'完了':v||p>0?'一部回収':'未回収',miss:!v&&!p?['全て']:[...(v?[]:['動画']),...(p<3?['写真'+(3-p)+'枚']:[])]}}
 function membersOf(it){if(it.id===(CL.cur&&CL.cur.id))return S.members.filter(m=>m.name);if(it.doc&&it.doc.members)return it.doc.members.filter(m=>m.name);return (DRV[it.id]?.members||[]).map(x=>({name:x.name,folder:x.id}))}
 function statusOf(it){return stNorm(it.id===(CL.cur&&CL.cur.id)?S.cfg.status:(it.doc&&it.doc.cfg&&it.doc.cfg.status))}
 const chip=(t,c)=>`<i class="chip" style="--c:${c}">${esc(t)}</i>`;
@@ -978,8 +981,8 @@ async function copyText(t,okMsg){if(!t){msg('未回収の人はいません');re
 function updateBadges(){const oid=CL.cur&&CL.cur.id;for(const el of document.querySelectorAll('#mem .m')){const m=S.members.find(x=>x.id===el.dataset.id);if(!m)continue;
   const x=matOf(oid,m),b=el.querySelector('.mst');if(b){b.textContent=MAT_LBL[x.st];b.style.setProperty('--c',MAT_COL[x.st])}
   const w=[];const iv=m.intro&&MEDIA[m.intro.id];if(m.intro&&m.intro.kind==='video'&&iv&&iv.el){const v=iv.el;if(v.videoWidth&&v.videoWidth>v.videoHeight)w.push('紹介動画が横向きです');if(iv.dur&&iv.dur<PH[2])w.push('紹介動画が短すぎます（'+PH[2].toFixed(1)+'秒未満）')}
-  if(!m.intro)w.push('紹介動画がありません');else if(m.intro.kind!=='video')w.push('紹介動画の枠が写真です');const np=m.photos.filter(Boolean).length;if(np<3)w.push('写真が'+(3-np)+'枚足りません');
-  const we=el.querySelector('.warn');if(we)we.textContent=w.length?'注意：'+w.join('／'):''}
+  const np=m.photos.filter(Boolean).length;if(!m.intro&&!np)w.push('素材が何もありません');else{if(!m.intro)w.push('紹介動画がありません');else if(m.intro.kind!=='video')w.push('紹介動画の枠が写真です');if(np<3)w.push('写真が'+(3-np)+'枚足りません')}
+  const we=el.querySelector('.warn');if(we)we.textContent=w.join('／')}
  const st=$('pSt');if(st&&st.value!==stNorm(S.cfg.status))st.value=stNorm(S.cfg.status);
  const ms=S.members.filter(m=>m.name),ok=ms.filter(m=>matOf(oid,m).st==='完了').length;const ps=$('pMat');if(ps)ps.textContent=`素材が揃った人：${ok}/${ms.length}人`}
 /* 最初の画面：ログインか、この端末だけで作るか */
