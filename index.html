@@ -330,7 +330,7 @@ async function putFile(f,slot){
 }
 function slotOf(key){
  const [a,b,c]=key.split(':');
- if(a==='cfg')return b==='group'?{key,get:()=>S.cfg.group,set:r=>{S.cfg.group=r;COMMON.group=r},save:()=>{saveCfg();saveCommon()}}:{key,get:()=>S.cfg[b],set:r=>S.cfg[b]=r,save:saveCfg};
+ if(a==='cfg')return b==='group'?{key,get:()=>S.cfg.group,set:r=>{S.cfg.group=r;COMMON.group=r},save:()=>{saveCfg();saveCommon();drvNote()}}:{key,get:()=>S.cfg[b],set:r=>S.cfg[b]=r,save:saveCfg};
  const m=S.members.find(x=>x.id===b);
  if(c==='intro')return{key,m,k:'intro',get:()=>m.intro,set:r=>m.intro=r,save:()=>saveMem(m)};
  return{key,m,k:+c,get:()=>m.photos[+c],set:r=>m.photos[+c]=r,save:()=>saveMem(m)};
@@ -908,13 +908,13 @@ async function flushUploads(){for(const q of [...UPQ]){try{const b=await IDB.get
   const f=new File([b],q.name||'file',{type:q.type||b.type});const nid=await upDrive(f,sl);await IDB.put(nid,b).catch(()=>{});MEDIA[nid]=Object.assign({},MEDIA[q.id],{id:nid});
   const r=Object.assign({},sl.get(),{id:nid});for(const k in vpool)if(k.startsWith(q.id))delete vpool[k];sl.set(r);sl.save();UPQ=UPQ.filter(x=>x!==q)}catch(e){msg('ドライブに保存できませんでした（'+e.message+'）');break}}
  saveUPQ();drvNote();render();rebuild()}
-function introLoose(){const g=COMMON.group;return !!(CL.on&&CL.cur&&g&&!g.id.startsWith('gd-')&&!UPQ.some(q=>q.id===g.id))}/* イントロがドライブのファイルとつながっていない */
-function drvNote(){const n=CL.pending.size,u=UPQ.length,li=introLoose();$('bLoad').hidden=!(n||u||li);$('drvNote').textContent=n||u||li?`${n?`まだ読み込めていない素材が${n}件`:''}${n&&u?'、':''}${u?`ドライブに保存していない素材が${u}件`:''}${li?((n||u)?'、':'')+'イントロがドライブとつながっていません':''}${n||u?'あります':''}。「ドライブと同期」を押してください`:'素材はドライブの「紹介動画/（お世話会）/（あだ名）」に保存されます'}
+function introLoose(){const g=COMMON.group;return !!(CL.on&&CL.cur&&(!g||!g.id.startsWith('gd-')&&!UPQ.some(q=>q.id===g.id)))}/* イントロがドライブのファイルとつながっていない */
+function drvNote(){const n=CL.pending.size,u=UPQ.length,li=introLoose();$('bLoad').hidden=!(n||u||li);$('drvNote').textContent=n||u||li?`${n?`まだ読み込めていない素材が${n}件`:''}${n&&u?'、':''}${u?`ドライブに保存していない素材が${u}件`:''}${li?((n||u)?'、':'')+(COMMON.group?'イントロがドライブとつながっていません':'イントロが空です（ドライブに置いてあれば同期で入ります）'):''}${n||u?'あります':''}。「ドライブと同期」を押してください`:'素材はドライブの「紹介動画/（お世話会）/（あだ名）」に保存されます'}
 $('bLoad').onclick=async()=>{try{const t=await CL.token();retryDrive();await flushUploads();if(introLoose()||!COMMON.group){const f=await syncCommon(t,true);if(f.length){msg('イントロをドライブの「'+f[0].name+'」につなぎました');drvNote()}else if(introLoose())msg('ドライブにイントロの写真・動画が見つかりません。お世話会フォルダが並ぶ親フォルダに入れてください')}}catch(e){msg(e.message)}};
 $('bLogin').onclick=async()=>{if(!CL.A){msg('準備中です。少し待ってからもう一度押してください');return}if(CL.user&&!CL.pending.size){await CL.A.signOut(CL.auth);CL.tokenTok=null;return}try{await CL.login();retryDrive()}catch(e){msg(e.message)}};
 function retryDrive(){for(const id of [...CL.pending]){const r=allRefs().find(x=>x.id===id);if(r&&MEDIA[id]){MEDIA[id].dl=null;loadMedia(r)}}}
 /* ドライブ：お世話会のフォルダを選んで、あだ名のフォルダから振り分け */
-async function gapiList(q,t,order){const out=[];let pt='';do{const u='https://www.googleapis.com/drive/v3/files?'+new URLSearchParams({q,fields:'nextPageToken,files(id,name,mimeType)',pageSize:'200',orderBy:order||'name',supportsAllDrives:'true',includeItemsFromAllDrives:'true',...(pt?{pageToken:pt}:{})});
+async function gapiList(q,t,order){const out=[];let pt='';do{const u='https://www.googleapis.com/drive/v3/files?'+new URLSearchParams({q,fields:'nextPageToken,files(id,name,mimeType,size)',pageSize:'200',orderBy:order||'name',supportsAllDrives:'true',includeItemsFromAllDrives:'true',...(pt?{pageToken:pt}:{})});
  const r=await fetch(u,{headers:{Authorization:'Bearer '+t}});if(!r.ok)throw new Error('ドライブの一覧を読めませんでした（'+r.status+'）');const j=await r.json();out.push(...j.files);pt=j.nextPageToken||''}while(pt);return out}
 async function pickFolder(t){await loadScript('https://apis.google.com/js/api.js');await new Promise((ok,ng)=>gapi.load('picker',{callback:ok,onerror:()=>ng(new Error('フォルダ選択を読み込めませんでした'))}));
  const G=google.picker;return new Promise((ok,ng)=>{const v=new G.DocsView(G.ViewId.FOLDERS).setIncludeFolders(true).setSelectFolderEnabled(true).setMimeTypes('application/vnd.google-apps.folder');
@@ -1054,6 +1054,8 @@ async function memberFolder2(m,t){if(m.folder)return m.folder;const nm=m.name||(
  if(!r.ok)throw new Error('フォルダを作れませんでした（'+r.status+'）');m.folder=(await r.json()).id;return m.folder}
 async function upDrive(f,slot){const t=await CL.token();let parent,name=f.name;
  if(slot.m){parent=await memberFolder(slot.m,t);name=(slot.k==='intro'?'紹介動画_':(slot.k+1)+'_')+f.name}else{parent=await commonFolder(t);name='イントロ_'+f.name}
+ /* 同じ名前・同じ大きさのファイルがもうあれば、上げ直さずにそれを使う */
+ try{const q=name.replace(/\\/g,'\\\\').replace(/'/g,"\\'");const ex=(await gapiList(`'${parent}' in parents and name='${q}' and trashed=false`,t)).find(x=>+x.size===f.size);if(ex){msg('ドライブにある同じファイルを使います');return 'gd-'+ex.id}}catch(e){}
  return 'gd-'+(await uploadTo(parent,name,f,t)).id}
 async function uploadTo(parent,name,f,t){msg('ドライブに保存中…');
  const st=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':f.type||'application/octet-stream'},body:JSON.stringify({name,parents:[parent]})});
