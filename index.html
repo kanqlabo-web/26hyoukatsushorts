@@ -183,7 +183,7 @@ main{max-width:1240px;margin:0 auto;padding:0 16px 40px;display:grid;gap:18px}
 <div class="card">
 <h2>文字と色</h2>
 <div class="grid2"><label class="f">お世話会名（ロゴの下に出ます）<input type="text" id="cEvent"></label></div>
-<p class="note" style="margin-top:14px">期の色</p>
+<p class="note" style="margin-top:14px">お世話会名の色</p>
 <div class="colors" id="colors"></div>
 </div>
 
@@ -266,7 +266,8 @@ const $=id=>document.getElementById(id);
 const IC={x:'<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',up:'<svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',dn:'<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',plus:'<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10);
-const DEF={eventName:'お世話会C',colors:{1:'#f2b705',2:'#17b36b',3:'#2e3fd1',4:'#e8202a'},group:null,ending:null};
+const GEN_COL={1:'#f2b705',2:'#17b36b',3:'#2e3fd1',4:'#e8202a'};/* 期の色は固定 */
+const DEF={eventName:'お世話会C',evColor:'#e8202a',colors:{1:'#f2b705',2:'#17b36b',3:'#2e3fd1',4:'#e8202a'},group:null,ending:null};
 const DEFM=[['むっく',4],['りゅう',3],['おにぎり',3],['かんQ',2],['サラ',1]];
 const S={cfg:JSON.parse(JSON.stringify(DEF)),members:[]};
 const MEDIA={};
@@ -345,12 +346,12 @@ function renderMembers(){
  $('mem').innerHTML=S.members.map((m,i)=>`<div class="m" data-id="${esc(m.id)}">
  <div class="mtop"><span class="grip" data-grip="${esc(m.id)}" aria-label="${i+1}人目。ドラッグで順番を入れ替え" title="ドラッグで順番を入れ替え"><b>${i+1}</b><svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="1.5"/><circle cx="15" cy="7" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="17" r="1.5"/><circle cx="15" cy="17" r="1.5"/></svg></span>
  <input type="text" value="${esc(m.name)}" data-k="name" maxlength="10" placeholder="名前" aria-label="${i+1}人目の名前">
- <select data-k="gen" aria-label="期" style="border-left:6px solid ${esc(S.cfg.colors[m.gen]||'#888')}">${genOpts(m.gen)}</select></div>
+ <select data-k="gen" aria-label="期" style="border-left:6px solid ${esc(GEN_COL[m.gen]||'#888')}">${genOpts(m.gen)}</select></div>
  <div class="slots">${box('m:'+m.id+':intro','紹介動画','video/*,image/*')}${box('m:'+m.id+':0','写真1 上','image/*,video/*')}${box('m:'+m.id+':1','写真2 下','image/*,video/*')}${box('m:'+m.id+':2','写真3 中','image/*,video/*')}</div>
  <div class="mfoot"><i class="mst"></i><span class="warn"></span><span class="mact">${driveLink(m)}</span></div></div>`).join('');updateBadges();
 }
 function renderPools(){$('slot-group').innerHTML=box('cfg:group','イントロ（全お世話会共通）','image/*,video/*')}
-function renderColors(){$('colors').innerHTML=[1,2,3,4].map(n=>`<label><input type="color" value="${esc(S.cfg.colors[n])}" data-gen="${n}">${n}期</label>`).join('')}
+function renderColors(){const v=S.cfg.evColor||RED;$('colors').innerHTML=`<label><input type="color" value="${esc(v)}" data-ev="1">お世話会名</label>${v.toLowerCase()!==RED?'<button data-ev-reset="1">赤に戻す</button>':''}`}
 function render(){renderMembers();renderPools()}
 function fillCfg(){$('cEvent').value=S.cfg.eventName;renderColors()}
 
@@ -469,7 +470,9 @@ function closeFocus(save){if(!FE)return;stopClip();trimGen++;if(save){/* 端で�
 $('fOk').onclick=()=>{try{closeFocus(true)}catch(e){msg('焦点を保存できませんでした：'+e.message);FE=null;$('dlg').classList.remove('on')}};
 $('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))closeFocus(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&FE)closeFocus(false);const b=e.target.closest&&e.target.closest('[data-focus],[data-pick]');if(b&&(e.key==='Enter'||e.key===' ')){e.preventDefault();b.dataset.pick?pick(b.dataset.pick,false):openFocus(b.dataset.focus)}});
-$('colors').addEventListener('input',e=>{const g=e.target.dataset.gen;if(!g)return;S.cfg.colors[g]=e.target.value;renderMembers();saveCfg()});
+$('colors').addEventListener('input',e=>{if(!e.target.dataset.ev)return;S.cfg.evColor=e.target.value;saveCfg()});
+$('colors').addEventListener('change',()=>renderColors());
+$('colors').addEventListener('click',e=>{if(!e.target.closest('[data-ev-reset]'))return;S.cfg.evColor=RED;renderColors();saveCfg()});
 $('cEvent').addEventListener('input',e=>{S.cfg.eventName=e.target.value;saveCfg()});
 
 
@@ -609,10 +612,10 @@ function draw(t,C=cx,cw=cv.width){
  else if(seg.type==='title'){
   X.fillStyle=DARK;X.fillRect(0,0,W,H);logo(X,W/2,H*.42,W*.83);
   if(st>=JA2&&c.eventName){let f=118;X.font=`800 ${f}px ${MIN}`;while(X.measureText(c.eventName).width>W*.86&&f>40){f-=4;X.font=`800 ${f}px ${MIN}`}
-   X.textAlign='center';X.textBaseline='middle';shadowText(X,c.eventName,W/2,H*.632,RED,16,.5)}
+   X.textAlign='center';X.textBaseline='middle';shadowText(X,c.eventName,W/2,H*.632,c.evColor||RED,16,.5)}
  }
  else if(seg.type==='member'){
-  const m=seg.data.m,col=c.colors[m.gen]||'#fff',u=t-seg.t0,it=seg.items;
+  const m=seg.data.m,col=GEN_COL[m.gen]||'#fff',u=t-seg.t0,it=seg.items;
   cover(X,srcFor(it[0]),0,0,W,H,m.intro);
   if(!m.intro){X.fillStyle='#777';X.font='700 40px "Zen Kaku Gothic New"';X.textAlign='center';X.fillText('紹介動画を入れてください',W/2,H*.5)}
   const rows=[0,2,1];
@@ -631,7 +634,7 @@ function draw(t,C=cx,cw=cv.width){
    logo(X,W/2,H*.42,W*.83,clamp((u-TM.logo*B)/(B*Math.max(.01,TM.logoIn))));
    if(u>=TM.ev*B&&c.eventName){const q=u-TM.ev*B,gr=0.5+0.5*eo(clamp(q/0.3));
     X.save();X.globalAlpha=clamp(q/0.12);X.translate(W/2,H*.632);X.scale(gr,gr);X.translate(-W/2,-H*.632);let f=118;X.font=`800 ${f}px ${MIN}`;while(X.measureText(c.eventName).width>W*.86&&f>40){f-=4;X.font=`800 ${f}px ${MIN}`}
-    X.textAlign='center';X.textBaseline='middle';shadowText(X,c.eventName,W/2,H*.632,RED,16,.5);X.restore()}
+    X.textAlign='center';X.textBaseline='middle';shadowText(X,c.eventName,W/2,H*.632,c.evColor||RED,16,.5);X.restore()}
   }
   const fd=Math.max(.01,TM.fade),f=clamp((u-(L-fd))/fd);if(f>0){X.fillStyle=`rgba(0,0,0,${f})`;X.fillRect(0,0,W,H)}
  }
