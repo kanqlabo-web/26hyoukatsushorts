@@ -820,7 +820,7 @@ async function pickFolder(t){await loadScript('https://apis.google.com/js/api.js
 const norm=x=>String(x||'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,'');
 const kindOf=f=>/^video\//.test(f.mimeType)?'video':/^image\//.test(f.mimeType)?'image':null;
 /* お世話会：ドライブの「紹介動画」フォルダの中のフォルダ＝お世話会 */
-const ROOT_NAME='紹介動画';
+const ROOT_ID='1N077TAUVI_9O0uxM06097_p5FNm_VQr6';/* ドライブの「紹介動画」フォルダ */
 let osewaDrive=null;
 const tokenOK=()=>CL.tokenTok&&Date.now()<CL.tokenExp-60000;
 function showChoose(on){$('choose').classList.toggle('on',on);document.querySelector('.wrap').style.display=on?'none':'';$('curBar').hidden=on||!CL.cur;if(CL.cur)$('curName').textContent=CL.cur.name}
@@ -829,9 +829,7 @@ async function listOsewa(useDrive){
  const items=new Map();
  try{const ds=await CL.F.getDocs(CL.F.collection(CL.fs,COL));ds.forEach(d=>{const x=d.data();if(x&&x.name)items.set(d.id,{id:d.id,name:x.name,saved:true,members:(x.members||[]).map(m=>m.name).filter(Boolean),at:x.at||0})})}
  catch(e){$('chNote').textContent=/permission/i.test(e.message)?'共有の権限がありません。FirebaseのFirestoreのルールに shorts26 を追加してください':'共有データを読めませんでした'}
- if(useDrive){try{const t=await CL.token();const roots=await gapiList(`name='${ROOT_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`,t);
-   if(!roots.length)throw new Error('ドライブに「'+ROOT_NAME+'」フォルダが見つかりませんでした');
-   osewaDrive=[];for(const r of roots)osewaDrive.push(...(await gapiList(`'${r.id}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,t)))}
+ if(useDrive){try{const t=await CL.token();osewaDrive=await gapiList(`'${ROOT_ID}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,t)}
   catch(e){msg(e.message)}}
  if(osewaDrive)for(const f of osewaDrive){const it=items.get(f.id);if(it)it.name=f.name;else items.set(f.id,{id:f.id,name:f.name,saved:false,members:[]})}
  const arr=[...items.values()].sort((a,b)=>a.name.localeCompare(b.name,'ja'));
