@@ -908,8 +908,9 @@ async function flushUploads(){for(const q of [...UPQ]){try{const b=await IDB.get
   const f=new File([b],q.name||'file',{type:q.type||b.type});const nid=await upDrive(f,sl);await IDB.put(nid,b).catch(()=>{});MEDIA[nid]=Object.assign({},MEDIA[q.id],{id:nid});
   const r=Object.assign({},sl.get(),{id:nid});for(const k in vpool)if(k.startsWith(q.id))delete vpool[k];sl.set(r);sl.save();UPQ=UPQ.filter(x=>x!==q)}catch(e){msg('ドライブに保存できませんでした（'+e.message+'）');break}}
  saveUPQ();drvNote();render();rebuild()}
-function drvNote(){const n=CL.pending.size,u=UPQ.length;$('bLoad').hidden=!(n||u);$('drvNote').textContent=n||u?`${n?`まだ読み込めていない素材が${n}件`:''}${n&&u?'、':''}${u?`ドライブに保存していない素材が${u}件`:''}あります。「ドライブと同期」を押してください`:'素材はドライブの「紹介動画/（お世話会）/（あだ名）」に保存されます'}
-$('bLoad').onclick=async()=>{try{await CL.token();retryDrive();await flushUploads()}catch(e){msg(e.message)}};
+function introLoose(){const g=COMMON.group;return !!(CL.on&&CL.cur&&g&&!g.id.startsWith('gd-')&&!UPQ.some(q=>q.id===g.id))}/* イントロがドライブのファイルとつながっていない */
+function drvNote(){const n=CL.pending.size,u=UPQ.length,li=introLoose();$('bLoad').hidden=!(n||u||li);$('drvNote').textContent=n||u||li?`${n?`まだ読み込めていない素材が${n}件`:''}${n&&u?'、':''}${u?`ドライブに保存していない素材が${u}件`:''}${li?((n||u)?'、':'')+'イントロがドライブとつながっていません':''}${n||u?'あります':''}。「ドライブと同期」を押してください`:'素材はドライブの「紹介動画/（お世話会）/（あだ名）」に保存されます'}
+$('bLoad').onclick=async()=>{try{const t=await CL.token();retryDrive();await flushUploads();if(introLoose()||!COMMON.group){const f=await syncCommon(t,true);if(f.length){msg('イントロをドライブの「'+f[0].name+'」につなぎました');drvNote()}else if(introLoose())msg('ドライブにイントロの写真・動画が見つかりません。お世話会フォルダが並ぶ親フォルダに入れてください')}}catch(e){msg(e.message)}};
 $('bLogin').onclick=async()=>{if(!CL.A){msg('準備中です。少し待ってからもう一度押してください');return}if(CL.user&&!CL.pending.size){await CL.A.signOut(CL.auth);CL.tokenTok=null;return}try{await CL.login();retryDrive()}catch(e){msg(e.message)}};
 function retryDrive(){for(const id of [...CL.pending]){const r=allRefs().find(x=>x.id===id);if(r&&MEDIA[id]){MEDIA[id].dl=null;loadMedia(r)}}}
 /* ドライブ：お世話会のフォルダを選んで、あだ名のフォルダから振り分け */
@@ -928,7 +929,10 @@ function keepCommon(){try{localStorage.setItem('kgenCommon',JSON.stringify({grou
 function saveCommon(){keepCommon();if(!CL.on)return;clearTimeout(saveCommon._t);saveCommon._t=setTimeout(async()=>{try{await CL.F.setDoc(CL.F.doc(CL.fs,COL,'_common'),JSON.parse(JSON.stringify({group:COMMON.group,at:Date.now(),by:CL.user&&CL.user.email||''})))}catch(e){setSave('共通のイントロを保存できませんでした')}},500)}
 async function commonFolder(t){if(!COMMONP){await findOsewa(ROOT_ID,t,0);keepCommon()}if(!COMMONP)throw new Error('イントロを置くフォルダが見つかりません');return COMMONP}
 /* ドライブの親フォルダに置いた写真・動画をイントロにする（いちばん新しく置いたもの） */
-async function syncCommon(t){const p=await commonFolder(t);const fs=(await gapiList(`'${p}' in parents and trashed=false`,t,'modifiedTime desc')).filter(kindOf);if(!fs.length)return [];
+async function syncCommon(t,force){const p=await commonFolder(t);let fs=(await gapiList(`'${p}' in parents and trashed=false`,t,'modifiedTime desc')).filter(kindOf);
+ /* 親フォルダになければ、前の置き方（お世話会フォルダの直下）も見る */
+ if(!fs.length&&force)for(const o of [CL.cur,...(osewaDrive||[])].filter(Boolean)){fs=(await gapiList(`'${o.id}' in parents and trashed=false`,t,'modifiedTime desc')).filter(kindOf);if(fs.length)break}
+ if(!fs.length)return [];
  const f=fs[0],old=COMMON.group;if(!old||old.id!=='gd-'+f.id){COMMON.group={id:'gd-'+f.id,kind:kindOf(f),name:f.name};saveCommon();if(CL.cur){S.cfg.group=COMMON.group;render();rebuild();preload()}}return [f]}
 const ROOT_ID='1N077TAUVI_9O0uxM06097_p5FNm_VQr6';/* ドライブの「紹介動画」フォルダ */
 let osewaDrive=null;
