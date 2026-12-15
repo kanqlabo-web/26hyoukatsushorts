@@ -800,7 +800,7 @@ async function exportMP4(){
   cv.width=540;cv.height=960;still(previewT);
   $('outV').src=URL.createObjectURL(lastBlob);$('out').style.display='grid';msg('書き出しが終わりました（音声：'+AU.label+'）。保存の確認が出たら保存してください');
   /* スマホは共有メニューを押した直後にしか開けないので、自動では開かず「保存・共有」ボタンを出す */
-  if(MOBILE&&!downloads){msg('書き出しが終わりました。下の「保存・共有」を押すと共有メニューが開きます');$('bSave').scrollIntoView({block:'center',behavior:'smooth'})}else await saveResult();finalToDrive(true);
+  if(MOBILE&&!downloads){msg('書き出しが終わりました。下の「保存・共有」を押すと共有メニューが開きます');$('bSave').scrollIntoView({block:'center',behavior:'smooth'})}else await saveResult();$('bFinal').hidden=!(CL.on&&CL.cur);$('aFinal').hidden=true;$('bReview').hidden=true;
  }catch(e){msg('書き出しに失敗しました：'+(e&&e.message||e));cv.width=540;cv.height=960;still(previewT)}
  finally{exporting=false;$('bExport').disabled=$('bPlay').disabled=false;for(const v of Object.values(vpool))v.pause()}
 }
