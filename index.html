@@ -138,8 +138,16 @@ main{max-width:1240px;margin:0 auto;padding:0 16px 40px;display:grid;gap:18px}
 .mrow{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:8px;align-items:end}
 .mbtn{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .dlink{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:10px;background:var(--line);color:inherit;text-decoration:none;font-weight:700}
+.mtop{display:grid;grid-template-columns:44px minmax(0,1fr) 92px;gap:8px;align-items:center}
+.mtop input,.mtop select{min-height:44px}
+.grip{width:44px;height:44px;display:flex;align-items:center;justify-content:center;gap:1px;border-radius:10px;background:var(--line);cursor:grab;touch-action:none}
+.grip b{font-size:15px}.grip svg{width:16px;height:16px;fill:var(--mute)}
+.mfoot{display:flex;align-items:center;gap:8px;min-height:36px}
+.mfoot .warn{flex:1;font-size:12px;line-height:1.35}
+.mact{display:flex;gap:6px;margin-left:auto}.mact .ic{width:40px;min-height:40px;padding:0;justify-content:center}
+.dlink.ic{width:40px;height:40px;padding:0;justify-content:center}
+.mst{margin-left:0!important;flex:none}
 .mhead{display:flex;align-items:center;gap:8px;font-size:15px}.mhead .note{font-size:12px}
-.grip{width:40px;height:40px;display:grid;place-items:center;border-radius:10px;background:var(--line);cursor:grab;touch-action:none;flex:none}
 .m.mdrag{opacity:.4}.m.mover-top{box-shadow:0 -4px 0 var(--red)}.m.mover-bot{box-shadow:0 4px 0 var(--red)}
 @media(min-width:1000px){.m.mover-top{box-shadow:-4px 0 0 var(--red)}.m.mover-bot{box-shadow:4px 0 0 var(--red)}}
 .mbtn [data-bulk]{margin-right:auto}
@@ -189,7 +197,7 @@ main{max-width:1240px;margin:0 auto;padding:0 16px 40px;display:grid;gap:18px}
 <div class="card">
 <h2>メンバー（5人）</h2>
 <div class="drv"><button id="bLoad" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>ドライブと同期</button><span class="note" id="drvNote">素材はドライブの「紹介動画/（お世話会）/（あだ名）」に保存されます</span></div>
-<p class="note">「まとめて選ぶ」で動画1本と写真3枚を一度に入れられます（動画→紹介動画、写真→選んだ順に1〜3）。ドラッグで入れ替え（スマホは長押ししてから）、タップで映す位置や動画の使う部分を調整できます。</p>
+<p class="note">番号をつまんで並べ替え、写真はドラッグで入れ替え（スマホは長押し）、タップで位置を調整。右下のボタンで「まとめて選ぶ」「ドライブで開く」。</p>
 <div class="mem" id="mem"></div>
 </div>
 </main>
@@ -330,15 +338,15 @@ function box(key,label,accept){
  const inner=!u?`<div class="ph"><b>${r.kind==='video'?'動画':'写真'}</b><small>${esc(o.err||(r.id.startsWith('gd-')?'ドライブから未読込':'読み込み中'))}</small></div>`:r.kind==='image'?`<img src="${u}" alt="" draggable="false">`:`<video src="${u}#t=0.5" muted playsinline preload="metadata"></video>`;
  return `<div class="slot"><div class="box" data-focus="${esc(key)}" data-drop="${esc(key)}" role="button" tabindex="0" aria-label="${esc(label)}の焦点を設定">${inner}<span class="fc" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></span>${o.uploading?'<span class="up">保存中</span>':''}<button class="rm" data-clear="${esc(key)}" aria-label="外す">${IC.x}</button></div>${esc(label)}</div>`;
 }
-function driveLink(m){const id=m.folder||(CL.cur&&CL.cur.id);if(!id||!CL.on)return '';return `<a class="dlink" href="https://drive.google.com/drive/folders/${encodeURIComponent(id)}" target="_blank" rel="noopener"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M14 13h5M17 10l3 3-3 3"/></svg>ドライブで開く</a>`}
+function driveLink(m){const id=m.folder||(CL.cur&&CL.cur.id);if(!id||!CL.on)return '';return `<a class="dlink ic" href="https://drive.google.com/drive/folders/${encodeURIComponent(id)}" target="_blank" rel="noopener" title="ドライブで開く" aria-label="ドライブで開く"><svg class="i" viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><path d="M14 13h5M17 10l3 3-3 3"/></svg></a>`}
 function genOpts(g){return [1,2,3,4].map(n=>`<option value="${n}"${n==g?' selected':''}>${n}期</option>`).join('')}
 function renderMembers(){
  $('mem').innerHTML=S.members.map((m,i)=>`<div class="m" data-id="${esc(m.id)}">
- <div class="mhead"><span class="grip" data-grip="${esc(m.id)}" aria-label="ドラッグで順番を入れ替え" title="ドラッグで順番を入れ替え"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/></svg></span><b>${i+1}人目</b><span class="note" style="margin:0">（点々で並べ替え）</span><i class="mst"></i></div>
- <div class="mrow"><label class="f">名前<input type="text" value="${esc(m.name)}" data-k="name" maxlength="10"></label>
- <label class="f"><span><i class="gendot" style="background:${esc(S.cfg.colors[m.gen]||'#888')}"></i>期</span><select data-k="gen">${genOpts(m.gen)}</select></label>
- <div class="mbtn"><button data-bulk="${esc(m.id)}" title="紹介動画と写真3枚をまとめて選ぶ"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><path d="M17 13v8M13 17h8"/></svg>まとめて選ぶ</button>${driveLink(m)}</div></div>
- <div class="slots">${box('m:'+m.id+':intro','紹介動画','video/*,image/*')}${box('m:'+m.id+':0','写真1 上','image/*,video/*')}${box('m:'+m.id+':1','写真2 下','image/*,video/*')}${box('m:'+m.id+':2','写真3 中','image/*,video/*')}</div><div class="warn"></div></div>`).join('');updateBadges();
+ <div class="mtop"><span class="grip" data-grip="${esc(m.id)}" aria-label="${i+1}人目。ドラッグで順番を入れ替え" title="ドラッグで順番を入れ替え"><b>${i+1}</b><svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="1.5"/><circle cx="15" cy="7" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="17" r="1.5"/><circle cx="15" cy="17" r="1.5"/></svg></span>
+ <input type="text" value="${esc(m.name)}" data-k="name" maxlength="10" placeholder="名前" aria-label="${i+1}人目の名前">
+ <select data-k="gen" aria-label="期" style="border-left:6px solid ${esc(S.cfg.colors[m.gen]||'#888')}">${genOpts(m.gen)}</select></div>
+ <div class="slots">${box('m:'+m.id+':intro','紹介動画','video/*,image/*')}${box('m:'+m.id+':0','写真1 上','image/*,video/*')}${box('m:'+m.id+':1','写真2 下','image/*,video/*')}${box('m:'+m.id+':2','写真3 中','image/*,video/*')}</div>
+ <div class="mfoot"><i class="mst"></i><span class="warn"></span><span class="mact"><button class="ic" data-bulk="${esc(m.id)}" title="紹介動画と写真3枚をまとめて選ぶ" aria-label="まとめて選ぶ"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><path d="M17 13v8M13 17h8"/></svg></button>${driveLink(m)}</span></div></div>`).join('');updateBadges();
 }
 function renderPools(){$('slot-group').innerHTML=box('cfg:group','集合写真','image/*,video/*')}
 function renderColors(){$('colors').innerHTML=[1,2,3,4].map(n=>`<label><input type="color" value="${esc(S.cfg.colors[n])}" data-gen="${n}">${n}期</label>`).join('')}
