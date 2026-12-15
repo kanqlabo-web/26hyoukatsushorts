@@ -159,7 +159,7 @@ main{max-width:1240px;margin:0 auto;padding:0 16px 40px;display:grid;gap:18px}
 
 <div class="card">
 <h2>メンバー（5人）</h2>
-<div class="drv"><button id="bDrive" class="pri"><svg class="i" viewBox="0 0 24 24"><path d="M8 3h8l6 10-4 7H6l-4-7z"/><path d="M8 3l6 10H2M16 3l-6 10h12"/></svg>ドライブから読み込み直す</button><button id="bLoad" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>ドライブの素材を読み込む</button><span class="note" id="drvNote">ドライブの「紹介動画/（お世話会）/（あだ名）」から素材を入れ直します</span></div>
+<div class="drv"><button id="bDrive" class="pri"><svg class="i" viewBox="0 0 24 24"><path d="M8 3h8l6 10-4 7H6l-4-7z"/><path d="M8 3l6 10H2M16 3l-6 10h12"/></svg>ドライブから読み込み直す</button><button id="bLoad" hidden><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>ドライブと同期</button><span class="note" id="drvNote">ドライブの「紹介動画/（お世話会）/（あだ名）」から素材を入れ直します</span></div>
 <p class="note">「まとめて選ぶ」で動画1本と写真3枚を一度に入れられます（動画→紹介動画、写真→選んだ順に1〜3）。ドラッグで入れ替え（スマホは長押ししてから）、タップで映す位置や動画の使う部分を調整できます。</p>
 <div class="mem" id="mem"></div>
 </div>
@@ -274,6 +274,9 @@ async function putFile(f,slot){
   try{const a=await assets.upload(f);MEDIA[a.id]=Object.assign({},MEDIA[tmp],{id:a.id,uploading:false});ref.id=a.id;delete MEDIA[tmp];for(const k in vpool)if(k.startsWith(tmp))delete vpool[k]}
   catch(e){MEDIA[tmp].uploading=false;msg('保存できなかった素材は、この画面を開いている間だけ使えます')}
  }else if(assets){MEDIA[tmp].uploading=false;msg('32MBを超える素材は保存できないので、この画面を開いている間だけ使えます')}
+ else if(standalone&&CL.on&&CL.cur&&!slot.noDrive&&!tokenOK()){/* ログインの期限切れ：いったん端末に保存し、「ドライブと同期」で保存する */
+  try{const id='idb-'+uid();await IDB.put(id,f);MEDIA[id]=Object.assign({},MEDIA[tmp],{id,uploading:false});ref.id=id;ref.name=f.name;delete MEDIA[tmp];for(const k in vpool)if(k.startsWith(tmp))delete vpool[k];
+   UPQ.push({key:slot.key,id,name:f.name,type:f.type});saveUPQ();drvNote();msg('ドライブへの保存は「ドライブと同期」を押すと行います')}catch(e){}}
  else if(standalone&&CL.on&&CL.cur&&!slot.noDrive){/* 共有中：ドライブのそのメンバーのフォルダへ入れる */
   try{const nid=await upDrive(f,slot);await IDB.put(nid,f).catch(()=>{});MEDIA[nid]=Object.assign({},MEDIA[tmp],{id:nid,uploading:false});ref.id=nid;ref.name=f.name;delete MEDIA[tmp];for(const k in vpool)if(k.startsWith(tmp))delete vpool[k];msg('ドライブに保存しました')}
   catch(e){msg('ドライブに保存できませんでした（'+(e.message||e)+'）。この端末にだけ保存します');try{const id='idb-'+uid();await IDB.put(id,f);MEDIA[id]=Object.assign({},MEDIA[tmp],{id,uploading:false});ref.id=id;delete MEDIA[tmp]}catch(err){}}}
@@ -282,10 +285,10 @@ async function putFile(f,slot){
 }
 function slotOf(key){
  const [a,b,c]=key.split(':');
- if(a==='cfg')return{get:()=>S.cfg[b],set:r=>S.cfg[b]=r,save:saveCfg};
+ if(a==='cfg')return{key,get:()=>S.cfg[b],set:r=>S.cfg[b]=r,save:saveCfg};
  const m=S.members.find(x=>x.id===b);
- if(c==='intro')return{m,k:'intro',get:()=>m.intro,set:r=>m.intro=r,save:()=>saveMem(m)};
- return{m,k:+c,get:()=>m.photos[+c],set:r=>m.photos[+c]=r,save:()=>saveMem(m)};
+ if(c==='intro')return{key,m,k:'intro',get:()=>m.intro,set:r=>m.intro=r,save:()=>saveMem(m)};
+ return{key,m,k:+c,get:()=>m.photos[+c],set:r=>m.photos[+c]=r,save:()=>saveMem(m)};
 }
 const persistRef=r=>r&&!isLocal(r)?r:null;
 
@@ -827,16 +830,22 @@ const CL={on:false,user:null,token:null,tokenExp:0,F:null,A:null,fs:null,auth:nu
  pending:new Set(),
  async fetchDrive(r){try{const c=await IDB.get(r.id);if(c){MEDIA[r.id].url=URL.createObjectURL(c);return true}}catch(e){}
   if(!this.tokenTok||Date.now()>this.tokenExp-60000){this.pending.add(r.id);drvNote();return false}
-  try{const fid=r.id.slice(3);msg('ドライブから読み込み中…');const res=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(fid)+'?alt=media&supportsAllDrives=true',{headers:{Authorization:'Bearer '+this.tokenTok}});
-   if(!res.ok)throw new Error(res.status===403?'許可がありません':res.status===404?'ファイルが見つかりません':String(res.status));let b=await res.blob();if(r.kind==='image')b=await toViewable(b,r.name);IDB.put(r.id,b).catch(()=>{});MEDIA[r.id].err='';MEDIA[r.id].url=URL.createObjectURL(b);this.pending.delete(r.id);drvNote();msg('');return true}
-  catch(e){this.pending.add(r.id);MEDIA[r.id].err='読み込めません（'+e.message+'）';drvNote();msg('ドライブから読み込めませんでした（'+e.message+'）');render();return false}}};
+  this.inflight=(this.inflight||0)+1;try{const fid=r.id.slice(3);msg(`ドライブから読み込み中…（残り${this.inflight}件）`);const res=await fetch('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(fid)+'?alt=media&supportsAllDrives=true',{headers:{Authorization:'Bearer '+this.tokenTok}});
+   if(!res.ok)throw new Error(res.status===403?'許可がありません':res.status===404?'ファイルが見つかりません':String(res.status));let b=await res.blob();if(r.kind==='image')b=await toViewable(b,r.name);IDB.put(r.id,b).catch(()=>{});MEDIA[r.id].err='';MEDIA[r.id].url=URL.createObjectURL(b);this.pending.delete(r.id);drvNote();this.inflight--;msg(this.inflight?`ドライブから読み込み中…（残り${this.inflight}件）`:'ドライブの素材をこの端末に読み込みました');return true}
+  catch(e){this.inflight--;this.pending.add(r.id);MEDIA[r.id].err='読み込めません（'+e.message+'）';drvNote();msg('ドライブから読み込めませんでした（'+e.message+'）');render();return false}}};
 /* iPhoneの写真（HEIC）は、表示できないブラウザ用にJPEGに変換する */
 async function toViewable(b,name){const heic=/hei[cf]/i.test(b.type)||/\.hei[cf]$/i.test(name||'');if(!heic)return b;
  try{const bm=await createImageBitmap(b);bm.close&&bm.close();return b}catch(e){}
  try{msg('写真（HEIC）を変換中…');await loadScript('https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js');const j=await heic2any({blob:b,toType:'image/jpeg',quality:0.9});return Array.isArray(j)?j[0]:j}catch(e){return b}}
 function loadScript(src){return new Promise((ok,ng)=>{if([...document.scripts].some(x=>x.src===src))return ok();const e=document.createElement('script');e.src=src;e.async=true;e.onload=ok;e.onerror=()=>ng(new Error('読み込めませんでした'));document.head.appendChild(e)})}
-function drvNote(){const n=CL.pending.size;$('bLoad').hidden=!n;$('drvNote').textContent=n?`ドライブの素材が${n}件まだ読み込めていません。「ドライブの素材を読み込む」を押してください（ログインの確認が出ます）`:'ドライブの「紹介動画/（お世話会）/（あだ名）」から素材を入れ直します'}
-$('bLoad').onclick=async()=>{try{await CL.token(true);retryDrive()}catch(e){msg(e.message)}};
+let UPQ=[];try{UPQ=JSON.parse(localStorage.getItem('kgenUp')||'[]')}catch(e){}
+function saveUPQ(){try{localStorage.setItem('kgenUp',JSON.stringify(UPQ))}catch(e){}}
+async function flushUploads(){for(const q of [...UPQ]){try{const b=await IDB.get(q.id);const sl=slotOf(q.key);if(!b||!sl||!sl.get()||sl.get().id!==q.id){UPQ=UPQ.filter(x=>x!==q);continue}
+  const f=new File([b],q.name||'file',{type:q.type||b.type});const nid=await upDrive(f,sl);await IDB.put(nid,b).catch(()=>{});MEDIA[nid]=Object.assign({},MEDIA[q.id],{id:nid});
+  const r=Object.assign({},sl.get(),{id:nid});for(const k in vpool)if(k.startsWith(q.id))delete vpool[k];sl.set(r);sl.save();UPQ=UPQ.filter(x=>x!==q)}catch(e){msg('ドライブに保存できませんでした（'+e.message+'）');break}}
+ saveUPQ();drvNote();render();rebuild()}
+function drvNote(){const n=CL.pending.size,u=UPQ.length;$('bLoad').hidden=!(n||u);$('drvNote').textContent=n||u?`${n?`まだ読み込めていない素材が${n}件`:''}${n&&u?'、':''}${u?`ドライブに保存していない素材が${u}件`:''}あります。「ドライブと同期」を押してください`:'ドライブの「紹介動画/（お世話会）/（あだ名）」から素材を入れ直します'}
+$('bLoad').onclick=async()=>{try{await CL.token();retryDrive();await flushUploads()}catch(e){msg(e.message)}};
 $('bLogin').onclick=async()=>{if(!CL.A){msg('準備中です。少し待ってからもう一度押してください');return}if(CL.user&&!CL.pending.size){await CL.A.signOut(CL.auth);CL.tokenTok=null;return}try{await CL.login();retryDrive()}catch(e){msg(e.message)}};
 function retryDrive(){for(const id of [...CL.pending]){const r=allRefs().find(x=>x.id===id);if(r&&MEDIA[id]){MEDIA[id].dl=null;loadMedia(r)}}}
 /* ドライブ：お世話会のフォルダを選んで、あだ名のフォルダから振り分け */
@@ -852,11 +861,12 @@ const kindOf=f=>/^video\//.test(f.mimeType)?'video':/^image\//.test(f.mimeType)?
 const ROOT_ID='1N077TAUVI_9O0uxM06097_p5FNm_VQr6';/* ドライブの「紹介動画」フォルダ */
 let osewaDrive=null;
 const tokenOK=()=>CL.tokenTok&&Date.now()<CL.tokenExp-60000;
-function showChoose(on){$('choose').classList.toggle('on',on);document.querySelector('.wrap').style.display=on?'none':'';$('curBar').hidden=on||!CL.cur;if(CL.cur)$('curName').textContent=CL.cur.name}
+function showChoose(on){if(!on)setTimeout(drvNote,0);$('choose').classList.toggle('on',on);document.querySelector('.wrap').style.display=on?'none':'';$('curBar').hidden=on||!CL.cur;if(CL.cur)$('curName').textContent=CL.cur.name}
 /* 「お世話会」が名前に入ったフォルダを、紹介動画フォルダの中から探す（3階層まで） */
 async function findOsewa(id,t,depth){const ds=await gapiList(`'${id}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,t);const out=[];
  for(const d of ds){if(/お世話会/.test(d.name))out.push(d);else if(depth<2)out.push(...await findOsewa(d.id,t,depth+1))}return out}
 async function listOsewa(useDrive){
+ if(useDrive&&!tokenOK()){try{await CL.token()}catch(e){msg(e.message);useDrive=false}}
  const box=$('olist');box.innerHTML='<p class="note">読み込み中…</p>';
  const items=new Map();
  try{const ds=await CL.F.getDocs(CL.F.collection(CL.fs,COL));ds.forEach(d=>{const x=d.data();if(x&&x.name)items.set(d.id,{id:d.id,name:x.name,saved:true,members:(x.members||[]).map(m=>m.name).filter(Boolean),at:x.at||0})})}
@@ -873,7 +883,7 @@ $('olist').addEventListener('click',async e=>{const dl=e.target.closest('[data-d
  if(dl){if(!dl.classList.contains('armed')){dl.classList.add('armed');dl.dataset.t=dl.textContent;dl.textContent='もう一度押すと消します（ドライブのファイルは消えません）';setTimeout(()=>{dl.classList.remove('armed');dl.textContent=dl.dataset.t},3000);return}
   try{await CL.F.deleteDoc(CL.F.doc(CL.fs,COL,dl.dataset.delOsewa));msg('保存データを消しました');listOsewa(!!osewaDrive)}catch(err){msg('消せませんでした')}return}
  const b=e.target.closest('[data-osewa]');if(!b)return;const id=b.dataset.osewa,name=b.dataset.name,saved=!!b.dataset.saved;
- try{if(!saved&&!tokenOK())await CL.token();/* ログインの窓は押した直後に開く */
+ try{if(!tokenOK())await CL.token();/* ログインの窓は押した直後に開く。ここで鍵をもらい、素材を全部この端末に先読みする */
   msg('');const d=await CL.F.getDoc(CL.F.doc(CL.fs,COL,id));CL.cur={id,name};
   if(d.exists()){const x=d.data();S.cfg=Object.assign(JSON.parse(JSON.stringify(DEF)),x.cfg||{},{colors:Object.assign({},DEF.colors,x.cfg&&x.cfg.colors)});S.members=(x.members||[]).map(normMember)}
   else{S.cfg=JSON.parse(JSON.stringify(DEF));S.cfg.eventName=name;S.members=[]}
