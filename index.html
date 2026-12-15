@@ -870,7 +870,7 @@ const CL={on:false,user:null,token:null,tokenExp:0,F:null,A:null,fs:null,auth:nu
  cur:null,
  async onUser(u){this.user=u;$('bLogin').textContent=u?(u.email||'ログイン中').replace(/@.*/,'')+'（ログアウト）':'Googleでログイン';
   if(!u){this.on=false;this.cur=null;showChoose(false);$('sNote').textContent='ログインすると、ドライブの素材を使ってお世話会ごとに作れて、みんなと共有できます。';if(!localMode)showStart(true);setSave('この端末に保存');return}
-  showStart(false);showChoose(true);setTimeout(()=>listOsewa(tokenOK()),300)},
+  showStart(false);showChoose(true);try{history.replaceState({kgen:1,scr:'list'},'')}catch(e){}setTimeout(()=>listOsewa(tokenOK()),300)},
  async saveDoc(){if(!this.on||!this.cur)return;try{setSave('保存中');await this.F.setDoc(this.F.doc(this.fs,COL,this.cur.id),JSON.parse(JSON.stringify({name:this.cur.name,cfg:S.cfg,members:S.members,at:Date.now(),by:this.user&&this.user.email||''})));setSave('共有：保存済み')}catch(e){setSave(/permission/i.test(e.message)?'共有の権限がありません（ルール未設定）':'保存できませんでした')}},
  save(){clearTimeout(this._st);this._st=setTimeout(()=>this.saveDoc(),500)},
  async saveOld(id,data){if(!this.on)return;try{setSave('保存中');await this.F.setDoc(this.F.doc(this.fs,COL,id),JSON.parse(JSON.stringify(data)));setSave('共有：保存済み')}catch(e){setSave('保存できませんでした')}},
@@ -1000,16 +1000,28 @@ $('chRefresh').onclick=()=>listOsewa(true);
 $('olist').addEventListener('click',async e=>{const dl=e.target.closest('[data-del-osewa]');
  if(dl){if(!dl.classList.contains('armed')){dl.classList.add('armed');dl.dataset.t=dl.textContent;dl.textContent='もう一度押すと消します（ドライブのファイルは消えません）';setTimeout(()=>{dl.classList.remove('armed');dl.textContent=dl.dataset.t},3000);return}
   try{await CL.F.deleteDoc(CL.F.doc(CL.fs,COL,dl.dataset.delOsewa));msg('保存データを消しました');listOsewa(!!osewaDrive)}catch(err){msg('消せませんでした')}return}
- const b=e.target.closest('[data-osewa]');if(!b)return;const id=b.dataset.osewa,name=b.dataset.name,saved=!!b.dataset.saved;
+ const b=e.target.closest('[data-osewa]');if(!b)return;openOsewa(b.dataset.osewa,b.dataset.name,!!b.dataset.saved,true)});
+/* 画面の行き来をブラウザの履歴に積む。Safariの戻る・進むで一覧と編集画面を行き来できる */
+function navState(){return history.state&&history.state.kgen?history.state:null}
+function pushNav(st){try{if(navState()&&navState().scr===st.scr&&navState().id===st.id)return;history.pushState(Object.assign({kgen:1},st),'')}catch(e){}}
+function goList(){if(playing)stop();if(CL.cur){const c=LIST.find(x=>x.id===CL.cur.id);if(c){c.saved=true;c.doc={name:CL.cur.name,cfg:JSON.parse(JSON.stringify(S.cfg)),members:JSON.parse(JSON.stringify(S.members))}}}showChoose(true);renderList();listOsewa(false)}
+addEventListener('popstate',e=>{const st=e.state&&e.state.kgen?e.state:null;if(!CL.on||$('start').classList.contains('on'))return;
+ document.querySelectorAll('dialog[open]').forEach(d=>{try{d.close()}catch(err){}});
+ if(!st||st.scr==='list'){if(!$('choose').classList.contains('on'))goList();return}
+ if(st.scr==='edit'){if(CL.cur&&CL.cur.id===st.id){if($('choose').classList.contains('on'))showChoose(false);return}
+  const c=LIST.find(x=>x.id===st.id);openOsewa(st.id,st.name,!!(c&&c.saved),false)}});
+async function openOsewa(id,name,saved,push){
  try{if(!saved&&!tokenOK())await CL.token();/* 新しいお世話会だけドライブを読む。作成済みは端末に読み込み済みの素材を使う */
   msg('');const d=await CL.F.getDoc(CL.F.doc(CL.fs,COL,id));CL.cur={id,name};
   if(d.exists()){const x=d.data();S.cfg=Object.assign(JSON.parse(JSON.stringify(DEF)),x.cfg||{},{colors:Object.assign({},DEF.colors,x.cfg&&x.cfg.colors)});S.members=(x.members||[]).map(normMember)}
   else{S.cfg=JSON.parse(JSON.stringify(DEF));S.cfg.eventName=name;S.members=[]}
   fixMembers();if(!d.exists())S.members.forEach(m=>{m.name='';m.gen=1});/* 新しいお世話会には、ほかのお世話会の名前を入れない */CL.on=true;try{localStorage.setItem('kgenCur',JSON.stringify(CL.cur))}catch(err){}
   showChoose(false);fillCfg();render();rebuild();preload();
+  if(push)pushNav({scr:'edit',id,name});
   if(!d.exists()){await importFolder(id,name);CL.saveDoc()}else setSave('共有：保存済み')}
- catch(err){msg(err.message||String(err))}});
-$('bSwitch').onclick=()=>{if(playing)stop();const c=LIST.find(x=>x.id===CL.cur.id);if(c){c.saved=true;c.doc={name:CL.cur.name,cfg:JSON.parse(JSON.stringify(S.cfg)),members:JSON.parse(JSON.stringify(S.members))}}showChoose(true);renderList();listOsewa(false)};
+ catch(err){msg(err.message||String(err))}}
+/* 切り替えは「戻る」と同じ。履歴に編集画面があればひとつ戻る */
+$('bSwitch').onclick=()=>{const st=navState();if(st&&st.scr==='edit')history.back();else goList()};
 /* ドライブへ保存：メンバーのフォルダ（なければお世話会のフォルダの中に作る）。写真は番号を頭に付けて、読み込み直しても同じ順に入るように */
 const FOLDP=new Map();
 function memberFolder(m,t){if(m.folder)return Promise.resolve(m.folder);if(!FOLDP.has(m.id))FOLDP.set(m.id,memberFolder2(m,t).finally(()=>FOLDP.delete(m.id)));return FOLDP.get(m.id)}
