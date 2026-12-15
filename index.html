@@ -118,7 +118,7 @@ header .login{min-height:36px;padding:0 12px;background:#fff;color:#26232d;font-
 </div>
 <div class="side">
 <div id="msg"></div>
-<div class="out" id="out"><video id="outV" controls playsinline></video><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="pri" id="bSave"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>動画を保存</button><button id="bFinal" hidden>完成動画をドライブに保存</button><a id="aFinal" class="dlink" hidden target="_blank" rel="noopener">ドライブで見る</a><button id="bReview" class="pri" hidden>ステータスを「確認待ち」にする</button></div></div>
+<div class="out" id="out"><video id="outV" controls playsinline></video><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="pri" id="bSave"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"/></svg><span id="bSaveL">動画を保存</span></button><button id="bFinal" hidden>完成動画をドライブに保存</button><a id="aFinal" class="dlink" hidden target="_blank" rel="noopener">ドライブで見る</a><button id="bReview" class="pri" hidden>ステータスを「確認待ち」にする</button></div></div>
 </div>
 </section>
 
@@ -669,16 +669,17 @@ async function start(record,from=0){
 }
 $('bPlay').onclick=()=>start(false,playing||!TL||previewT>=TL.T-0.3?0:previewT);
 /* ---------- 書き出し（1コマずつ描いてMP4にする） ---------- */
-const FPS=30;
+const FPS=30,MOBILE=/iP(hone|ad|od)|Android/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 async function saveResult(){if(!lastBlob)return;const d=downloads||(window.claude?await window.claude.use('downloads').catch(()=>null):null);
  if(!d){const name=(S.cfg.eventName||'kitakan').replace(/[^\p{L}\p{N} _.-]/gu,'')+'.'+lastExt,file=new File([lastBlob],name,{type:lastBlob.type||'video/mp4'});
-  /* iPhoneなどは共有シートから「ビデオを保存」、パソコンはそのままダウンロード */
-  if(navigator.canShare&&navigator.canShare({files:[file]})&&/iP(hone|ad|od)|Android/.test(navigator.userAgent)){try{await navigator.share({files:[file]});msg('共有シートを開きました。「ビデオを保存」で保存できます');return}catch(e){if(e&&e.name==='AbortError'){msg('保存をやめました。下の「動画を保存」からもう一度保存できます');return}}}
+  /* iPhoneなどは共有メニュー（「ビデオを保存」やLINEなど）、パソコンはそのままダウンロード */
+  if(MOBILE&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});msg('共有メニューから保存・送信しました');return}catch(e){if(e&&e.name==='AbortError'){msg('やめました。「保存・共有」からもう一度開けます');return}if(e&&e.name==='NotAllowedError'){msg('もう一度「保存・共有」を押してください');return}}}
   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();msg('ダウンロードしました（'+(lastBlob.size/1048576).toFixed(1)+'MB）');return}
  const name=(S.cfg.eventName||'kitakan').replace(/[^\p{L}\p{N} _.-]/gu,'')+'.'+lastExt;
  try{await d.save({filename:name,data:lastBlob});msg('保存しました（'+(lastBlob.size/1048576).toFixed(1)+'MB）')}
  catch(e){const c=e&&e.code;msg(c==='declined'?'保存をやめました。下の「動画を保存」からもう一度保存できます':c==='host_unavailable'?'このアプリでは保存できません。ブラウザかパソコンで開いて保存してください':'保存できませんでした（'+(e&&e.message||c||'')+'）。下の「動画を保存」で再度試せます')}}
 $('bSave').onclick=saveResult;
+if(MOBILE)$('bSaveL').textContent='保存・共有';
 function seekTo(v,t){return new Promise(res=>{if(Math.abs(v.currentTime-t)<0.001&&v.readyState>=2&&!v.seeking)return res();let done=false;const end=()=>{if(!done){done=true;v.removeEventListener('seeked',fin);v.removeEventListener('loadeddata',fin);res()}};
  const fin=()=>{if(v.readyState>=2&&!v.seeking)end()};v.addEventListener('seeked',fin);v.addEventListener('loadeddata',fin);try{v.currentTime=t}catch(e){end()}setTimeout(end,6000)})}
 async function prepFrame(t){const ps=[];for(const u of TL.uses){if(t<u.t0||t>=u.t1)continue;const v=vel(u);v._u=u;if(!v.paused)v.pause();if(v.readyState<1)await new Promise(r=>{v.addEventListener('loadedmetadata',r,{once:true});setTimeout(r,3000)});ps.push(seekTo(v,want(u,v,t)))}await Promise.all(ps)}
@@ -798,7 +799,8 @@ async function exportMP4(){
   lastBlob=new Blob([muxMP4({w:W,h:H,fps:FPS,vs,vdesc,as:AU.samples,adesc:AU.desc,acodec:AU.codec,sr:AU.sr,amt:AU.mediaTime||0})],{type:'video/mp4'});lastExt='mp4';
   cv.width=540;cv.height=960;still(previewT);
   $('outV').src=URL.createObjectURL(lastBlob);$('out').style.display='grid';msg('書き出しが終わりました（音声：'+AU.label+'）。保存の確認が出たら保存してください');
-  await saveResult();finalToDrive(true);
+  /* スマホは共有メニューを押した直後にしか開けないので、自動では開かず「保存・共有」ボタンを出す */
+  if(MOBILE&&!downloads){msg('書き出しが終わりました。下の「保存・共有」を押すと共有メニューが開きます');$('bSave').scrollIntoView({block:'center',behavior:'smooth'})}else await saveResult();finalToDrive(true);
  }catch(e){msg('書き出しに失敗しました：'+(e&&e.message||e));cv.width=540;cv.height=960;still(previewT)}
  finally{exporting=false;$('bExport').disabled=$('bPlay').disabled=false;for(const v of Object.values(vpool))v.pause()}
 }
